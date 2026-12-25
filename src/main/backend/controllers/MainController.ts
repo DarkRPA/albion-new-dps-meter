@@ -1,11 +1,8 @@
-/* eslint-disable no-case-declarations */
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-/* eslint-disable @typescript-eslint/no-wrapper-object-types */
 /* eslint-disable prefer-const */
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { App } from 'ao-network-revitalized/index.js'
+import { AlbionSniffer, Events, Operations } from 'ao-network-revitalized'
+import type { AlbionEvent, AlbionOperationResponse, CharacterEquipment, PhotonValue, SnifferError } from 'ao-network-revitalized'
 import { Player } from '../models/entities/Player.js'
 import { DamagePacket } from '../models/damage/DamagePacket.js'
 import { ViewController } from '../view/ViewController.js'
@@ -29,92 +26,137 @@ export let STATISTIC_CONTROLLER = new StatisticController();
 export const SNAPSHOT_CONTROLLER = new SnapshotController();
 const PROGRAM_TIME = ProgramTime.getInstance();
 
+/** Bonificación de fama de las cuentas premium */
+const PREMIUM_FAME_MULTIPLIER = 1.5;
+/** Parámetro de la respuesta Join con los ID's de mundo del equipamiento. La librería todavía no le da nombre */
+const JOIN_EQUIPMENT_KEY = 52;
+/** Datos del causante de una muerte cuando el servidor no lo indica */
+const UNKNOWN_ATTACKER_ID = -1;
+const UNKNOWN_ATTACKER_NAME = "";
+
 /**
  * Clase NetworkListener, se encarga de inicializar el servicio de escucha del paquete ao-network-revitalized
  * y maneja los eventos que vamos recibiendo por parte de Albion Online
  */
 export class NetworkListerner {
   //La instancia de la ao-network
-  private networkInstance: App | undefined;
-  //Una lista de todos los usuarios core de la aplicacion, por ejemplo, usuarios de la party
-  //Fama total
-  //Pausado
-  //Lista de los jugadores no importantes, esta lista se utiliza primordialmente para registrar todos los usuarios
-  //que no están en la party y que por consecuencia no son relevantes, solo se guardan sus id's en el mundo, su nombre
-  //y su inventario.
-  //Lo mismo que foundPlayers pero para objetos
+  private sniffer: AlbionSniffer | undefined;
 
-  //Punto de entrada del programa.
+  /**
+   * Punto de entrada del programa. Registra los listeners y empieza a capturar.
+   * @throws Error si no se puede abrir ninguna interfaz de red
+   */
   public init(): void {
-    if (this.networkInstance == undefined) {
-      this.networkInstance = new App(false)
-      this.startEventListeners();
-    }
+    if (this.sniffer != undefined) return;
+
+    this.sniffer = new AlbionSniffer();
+    this.registerListeners(this.sniffer);
+    this.sniffer.start();
   }
 
   /**
-   * Inicializador de los listeners de eventos
+   * Asocia cada mensaje de Albion Online con la función que lo gestiona
+   * @param sniffer La instancia de ao-network
    */
-  private startEventListeners(): void {
-    this.networkInstance!.on(this.networkInstance!.AODecoder.messageType.Event, route);
-    this.networkInstance!.on(this.networkInstance!.AODecoder.messageType.OperationResponse, onLocalPlayerUpdate)
-    this.networkInstance!.on(this.networkInstance!.AODecoder.messageType.OperationRequest, onLocalPlayerUpdate)
+  private registerListeners(sniffer: AlbionSniffer): void {
+    sniffer.onOperationResponse(Operations.Join, onMapChange);
+
+    sniffer.onEvent(Events.PartyJoined, enterToParty);
+    sniffer.onEvent(Events.PartyDisbanded, partyDisbanded);
+    sniffer.onEvent(Events.PartyPlayerJoined, playerJoinParty);
+    sniffer.onEvent(Events.PartyPlayerLeft, leaveParty);
+
+    sniffer.onEvent(Events.NewCharacter, onNewCharacter);
+    sniffer.onEvent(Events.NewEquipmentItem, onNewEquipmentItem);
+    sniffer.onEvent(Events.CharacterEquipmentChanged, onEquipmentChanged);
+
+    sniffer.onEvent(Events.HealthUpdate, onHealthUpdate);
+    sniffer.onEvent(Events.HealthUpdates, onHealthUpdates);
+    sniffer.onEvent(Events.KnockedDown, onKnockedDown);
+    sniffer.onEvent(Events.Unconcious, onUnconscious);
+
+    sniffer.onEvent(Events.UpdateFame, obtainFame);
+    sniffer.onEvent(Events.UpdateReSpecPoints, obtainCrediFame);
+
+    sniffer.onError(onSnifferError);
   }
 }
 
 /**
- * Funcion encargada de actualizar el estado del jugador local, primordialmente utilizado para
- * los cambios de mapa.
- * @param context El contexto obtenido por ao-network
+ * Muestra los errores de captura y los que lancen nuestras propias funciones. Los de decodificación se
+ * ignoran porque son frecuentes y no dependen de la aplicación.
+ * @param error El error recibido desde ao-network
  */
-function onLocalPlayerUpdate(context: any): void {
-  if (context.operationCode == 1) {
-    let params = context.parameters
-    let code = params.get(253);
-    console.log(params);
-    switch (code) {
-      case 2:
-        //El mapa es el parametro(8)
-        onMapChange(params)
-        break
-      case 298:
-        // Ha activado el autorespec
-    }
-  }
+function onSnifferError(error: SnifferError): void {
+  if (error.source == "decoding") return;
+  console.error(error);
 }
 
+/**
+ * Convierte el identificador de texto que entrega ao-network en un {@link Guid}.
+ * El orden de los bytes no es el de la red, así que solo sirve para compararlo con otros Guid creados aquí.
+ * @param guidText El identificador, con el formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+ * @returns El {@link Guid} equivalente
+ */
+function createGuid(guidText: string): Guid {
+  const hexadecimalText: string = guidText.replaceAll("-", "");
+  return new Guid(Array.from(Buffer.from(hexadecimalText, "hex")));
+}
+
+/**
+ * Coloca el equipamiento en el orden que espera {@link Inventory.updateEquipment}
+ * @param equipment El equipamiento recibido desde ao-network
+ * @returns Los ID's de los objetos, uno por hueco
+ */
+function convertToEquipmentIds(equipment: CharacterEquipment): Array<number> {
+  return [
+    equipment.mainHand,
+    equipment.offHand,
+    equipment.head,
+    equipment.chest,
+    equipment.shoes,
+    equipment.bag,
+    equipment.cape,
+    equipment.mount,
+    equipment.potion,
+    equipment.food,
+  ];
+}
+
+/**
+ * Lee una lista de números de un parámetro al que ao-network todavía no da nombre
+ * @param value El valor del parámetro
+ * @returns Los números de la lista, vacía si el parámetro falta o no es una lista
+ */
+function readNumberList(value: PhotonValue | undefined): Array<number> {
+  const numbers: Array<number> = [];
+  if (!Array.isArray(value)) return numbers;
+  for (const element of value) {
+    numbers.push(Number(element));
+  }
+  return numbers;
+}
 
 /**
  * Funcion encargada de controlar el evento de ingreso a una party
- * @param parametros Los parametros obtenidos desde ao-network
+ * @param event El evento recibido desde ao-network
  */
-function enterToParty(parametros: any): void {
+function enterToParty(event: AlbionEvent<typeof Events.PartyJoined>): void {
+  const { memberGuids, memberNames } = event.properties;
+  if (memberGuids == undefined || memberNames == undefined) return;
+
   //Jugadores en la party
   if(!PARTY_CONTROLLER.isInParty){
     if(PARTY_CONTROLLER.membersInParty.length > 0) PARTY_CONTROLLER.membersInParty = [];
     PARTY_CONTROLLER.isInParty = true;
   }
-  let playersInParty = parametros.get(9)
-  let playersGuid = parametros.get(8)
-  //Anteriormente los GUID los daban en un array y cada posicion del array era un sub array de 16 bytes
-  //cada subarray era un GUID, ahora no se divide en sub arrays por lo que hay que separarlos manualmente
-  let split:Array<Guid> = [];
 
-  //Separamos los GUID's de forma manual saltando de 16 bytes en 16 bytes
-  for(let i = 0; i < playersGuid.length; i += 16){
-    let fixedGuid:Array<number> = [];
-    for(let x = i; x < (i + 16) ; x++){
-      fixedGuid.push(playersGuid[x]);
-    }
-    split.push(new Guid(fixedGuid));
-  }
+  //Iteramos cada jugador en la party, cada GUID corresponde al nombre que ocupa su misma posición
+  for (let i = 0; i < memberNames.length; i++) {
+    const guid: Guid = createGuid(memberGuids[i]);
+    if (PARTY_CONTROLLER.isPlayerInParty(guid)) continue;
 
-  //Iteramos cada jugador en la party
-  for (let i = 0; i < playersInParty.length; i++) {
-    if (PARTY_CONTROLLER.isPlayerInParty(split[i])) continue
-    let nP = split[i]
-
-    let player = new Player(0, "", playersInParty[i], nP);
+    const player: Player = new Player(0, "", memberNames[i], guid);
     PARTY_CONTROLLER.addPlayerToParty(player);
     ViewController.instance.sendPlayerAdded(player);
   }
@@ -136,135 +178,65 @@ export function reloadEverything(shallow:boolean = false):void{
 }
 
 /**
- * Funcion route, recibe los paquetes de ao-network y dependiendo de su codigo de evento
- * los redirige a un lado u a otro.
- * @param contexto El contexto recibido por ao-network
- * @returns void
+ * Funcion encargada de registrar a los jugadores que aparecen cerca del jugador local
+ * @param event El evento recibido desde ao-network
  */
-function route(contexto: any) {
+function onNewCharacter(event: AlbionEvent<typeof Events.NewCharacter>): void {
+  const { objectId, name, guid, equipment } = event.properties;
+  if (objectId == undefined || name == undefined || guid == undefined) return;
 
-  let params = contexto.parameters
-
-  if (contexto.code == 3) return
-  console.log(params);
-  switch (params.get(252)) {
-    // case 11:
-    //   //BUFFO DEBUFFO ETC
-    //   break;
-    // case 18:
-    //   //USO DE HABILIDAD
-    //   break;
-    // case 19:
-    //   // let causanteS = params.get(0);
-    //   // let objetivo = params.get(1);
-    //   // let spell = Spell.getSpellFromID(params.get(3));
-    case 165:
-    case 166:
-      onDeath(params);
-      break;
-
-    //   break;
-    // case 20:
-    //   console.log(params);
-    //   break;
-    case 278:
-      console.log(params);
-      break;
-    case 230:
-      //->
-      console.log("JUGADOR LOCAL ENTRA PARTY")
-      enterToParty(params)
-      break
-    // case 237:
-    //   console.log();
-    //   break;
-    // case 230:
-    //   leaveParty([0, NetworkListerner.playerList[0].guid]);
-    //   break;
-    case 231:
-      console.log("Party disbandeada");
-      partyDisbanded();
-      break;
-    case 232:
-      //->
-      //Entra player party
-      console.log("ENTRA PARTY", params);
-      playerJoinParty(params)
-      break
-    case 234:
-      //->
-      //Sale player
-      console.log("SALE PARTY", params);
-      leaveParty(params)
-      break
-    case 90:
-      //Se ha cambiado el equipamiento
-      let players:Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerById(params.get(0));
-      if(players.length == 0) return;
-      let player = players[0];
-
-      player.inventory.updateEquipment(params.get(2));
-      break;
-    case 6:
-      console.log(params);
-      //Golpea enemigo
-      let causante = params.get(6);
-      let spellId = params.get(7);
-      let dano = params.get(2);
-      hitEnemy(causante, dano, spellId);
-      break
-    case 7:
-      console.log("TEST: ", params);
-      let causantes:Array<number> = params.get(6);
-      for(let i = 0; i < causantes.length; i++){
-        hitEnemy(causantes[i], params.get(2)[i], params.get(7)[i]);
-      }
-      break
-    case 82:
-      //Obtenemos fama
-      obtainFame(params)
-      console.log()
-      break
-    case 84:
-      obtainCrediFame(params);
-      break;
-    case 29:
-      let rawPlayer:RawPlayer = new RawPlayer(params.get(0), PARTY_CONTROLLER.localPlayer?.getWorldMap() || "", params.get(1), new Guid(params.get(7)));
-      rawPlayer.inventory.updateEquipment(params.get(40));
-      ENTITY_CONTROLLER.addRawPlayer(rawPlayer);
-
-      PARTY_CONTROLLER.updatePlayerFromRawData(rawPlayer);
-
-      break;
-    // case 29:
-    //   NetworkListerner.foundPlayers[params.get(1)] =  [params.get(0),  params.get(40)];
-    //   let p = findByName(params.get(1));
-    //   if(!p) return;
-    //   p.equipmentChanged(NetworkListerner.foundPlayers[params.get(1)][1]);
-    //   break
-    case 30:
-      let itemEntity:ItemEntity = new ItemEntity(params.get(0), PARTY_CONTROLLER.localPlayer?.getWorldMap() || "", params.get(1));
-      ENTITY_CONTROLLER.addItemEntity(itemEntity);
-      break;
+  const rawPlayer: RawPlayer = new RawPlayer(objectId, PARTY_CONTROLLER.localPlayer?.getWorldMap() || "", name, createGuid(guid));
+  if (equipment != undefined) {
+    rawPlayer.inventory.updateEquipment(convertToEquipmentIds(equipment));
   }
+
+  ENTITY_CONTROLLER.addRawPlayer(rawPlayer);
+  PARTY_CONTROLLER.updatePlayerFromRawData(rawPlayer);
+}
+
+/**
+ * Funcion encargada de registrar los objetos de equipamiento, para poder relacionar su ID de mundo con el objeto
+ * @param event El evento recibido desde ao-network
+ */
+function onNewEquipmentItem(event: AlbionEvent<typeof Events.NewEquipmentItem>): void {
+  const { objectId, itemIndex } = event.properties;
+  if (objectId == undefined || itemIndex == undefined) return;
+
+  const itemEntity: ItemEntity = new ItemEntity(objectId, PARTY_CONTROLLER.localPlayer?.getWorldMap() || "", itemIndex);
+  ENTITY_CONTROLLER.addItemEntity(itemEntity);
+}
+
+/**
+ * Funcion encargada de actualizar el equipamiento de un jugador cuando lo cambia
+ * @param event El evento recibido desde ao-network
+ */
+function onEquipmentChanged(event: AlbionEvent<typeof Events.CharacterEquipmentChanged>): void {
+  const { objectId, equipment } = event.properties;
+  if (objectId == undefined || equipment == undefined) return;
+
+  const players: Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerById(objectId);
+  if (players.length == 0) return;
+  players[0].inventory.updateEquipment(convertToEquipmentIds(equipment));
 }
 
 /**
  * Funcion encargada de gestionar el evento de entrada de un usuario a la party del usuario local
- * @param parametros Los parametros de ao-network
+ * @param event El evento recibido desde ao-network
  */
-function playerJoinParty(parametros: any): void {
-  let name = parametros.get(2)
-  let guid:Guid = new Guid(parametros.get(1))
-  let players:Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerByName(name);
-  let player:Player;
+function playerJoinParty(event: AlbionEvent<typeof Events.PartyPlayerJoined>): void {
+  const { playerGuid, playerName } = event.properties;
+  if (playerGuid == undefined || playerName == undefined) return;
+
+  const guid: Guid = createGuid(playerGuid);
+  const players: Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerByName(playerName);
+  let player: Player;
 
   if(players.length > 0){
-    let rawP:RawPlayer = players[0];
-    player = new Player(rawP.getWorldId(), rawP.getWorldMap(), name, guid);
-    player.inventory.setEquipment(rawP.inventory.getEquipment());
+    const rawPlayer: RawPlayer = players[0];
+    player = new Player(rawPlayer.getWorldId(), rawPlayer.getWorldMap(), playerName, guid);
+    player.inventory.setEquipment(rawPlayer.inventory.getEquipment());
   }else{
-    player = new Player(0, "", name, guid);
+    player = new Player(0, "", playerName, guid);
   }
 
   PARTY_CONTROLLER.addPlayerToParty(player);
@@ -273,25 +245,48 @@ function playerJoinParty(parametros: any): void {
 
 /**
  * Funcion encargada de gestionar el evento de salida de un usuario a la party del usuario local o el mismo usuario local
- * @param parametros Los parametros de ao-network
+ * @param event El evento recibido desde ao-network
  */
-function leaveParty(parametros: any): void {
-  let guid = parametros.get(1)
-  let p:Player|undefined = PARTY_CONTROLLER.getPlayerFromGuid(new Guid(guid));
+function leaveParty(event: AlbionEvent<typeof Events.PartyPlayerLeft>): void {
+  const { playerGuid } = event.properties;
+  if (playerGuid == undefined) return;
 
-  if (p == undefined) {
-    console.log(guid, PARTY_CONTROLLER.membersInParty);
+  const player: Player | undefined = PARTY_CONTROLLER.getPlayerFromGuid(createGuid(playerGuid));
+  if (player == undefined) {
+    console.log("Sale de la party un jugador desconocido", playerGuid);
     return;
   }
 
-  if (p.isLocalPlayer) {
+  if (player.isLocalPlayer) {
     PARTY_CONTROLLER.localPlayerLeftParty();
     ViewController.instance.sendLocalPlayerLeft();
   } else {
-    let player:Player|undefined = PARTY_CONTROLLER.getPlayerFromGuid(new Guid(guid));
-    if(!player) return;
     PARTY_CONTROLLER.removePlayerFromParty(player);
-    ViewController.instance.sendPlayerRemoved(p);
+    ViewController.instance.sendPlayerRemoved(player);
+  }
+}
+
+/**
+ * Funcion encargada de gestionar un cambio de vida individual, ya sea daño o curación
+ * @param event El evento recibido desde ao-network
+ */
+function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
+  const { causerObjectId, healthChange, causingSpellIndex } = event.properties;
+  if (causerObjectId == undefined || healthChange == undefined || causingSpellIndex == undefined) return;
+
+  hitEnemy(causerObjectId, healthChange, causingSpellIndex);
+}
+
+/**
+ * Funcion encargada de gestionar varios cambios de vida agrupados en un mismo evento
+ * @param event El evento recibido desde ao-network
+ */
+function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void {
+  const { causerObjectIds, healthChanges, causingSpellIndexes } = event.properties;
+  if (causerObjectIds == undefined || healthChanges == undefined || causingSpellIndexes == undefined) return;
+
+  for (let i = 0; i < causerObjectIds.length; i++) {
+    hitEnemy(causerObjectIds[i], healthChanges[i], causingSpellIndexes[i]);
   }
 }
 
@@ -347,78 +342,110 @@ function partyDisbanded(){
 }
 
 /**
- * Funcion de Evento encargada de gestionar el evento de Albion Online con número 82, obtención de fama
+ * Funcion de Evento encargada de gestionar la obtención de fama. La cantidad ya llega dividida entre 10.000
  * TODO ver por que la obtención no sé está calculando correctamente en dungeons avalonianas
- * @param parametros 
+ * @param event El evento recibido desde ao-network
  */
-function obtainFame(parametros: any): void {
-  let cantBase = Number(parametros.get(2)) / 10000
-  let premium = Number(parametros.get(5))
+function obtainFame(event: AlbionEvent<typeof Events.UpdateFame>): void {
+  const { gainedFame, isPremiumBonus } = event.properties;
+  if (gainedFame == undefined) return;
 
-  let calcPremium = premium ? cantBase * 1.5 : cantBase
-
-  STATISTIC_CONTROLLER.addFame(calcPremium);
-}
-
-function obtainCrediFame(parametros:any):void{
-  let cantidad = Number(parametros.get(2)) / 10000;
-
-  STATISTIC_CONTROLLER.addCrediFame(cantidad);
+  STATISTIC_CONTROLLER.addFame(isPremiumBonus ? gainedFame * PREMIUM_FAME_MULTIPLIER : gainedFame);
 }
 
 /**
- * Funcion de evento encargada de gestionar el evento con número 253: 2, cambio de mapa.
+ * Funcion de Evento encargada de gestionar la obtención de credifama. La cantidad ya llega dividida entre 10.000
+ * @param event El evento recibido desde ao-network
+ */
+function obtainCrediFame(event: AlbionEvent<typeof Events.UpdateReSpecPoints>): void {
+  const { gainedReSpecPoints } = event.properties;
+  if (gainedReSpecPoints == undefined) return;
+
+  STATISTIC_CONTROLLER.addCrediFame(gainedReSpecPoints);
+}
+
+/**
+ * Funcion encargada de gestionar la respuesta Join, que llega al entrar al juego y en cada cambio de mapa.
  * Agarra todos los datos necesarios como el worldId del usuario local, el mapa actual en el que está y demás datos
  * relacionados con el usuario
- * @param params 
+ * @param response La respuesta recibida desde ao-network
  */
-function onMapChange(params: any) {
+function onMapChange(response: AlbionOperationResponse<typeof Operations.Join>): void {
+  const { objectId, guid, name, clusterId } = response.properties;
+  if (objectId == undefined || guid == undefined || name == undefined || clusterId == undefined) return;
+
   if (!PROGRAM_TIME.programStarted) {
     PROGRAM_TIME.programStarted = true;
     PROGRAM_TIME.startingTime = performance.now();
   }
-  let instance:ViewController = ViewController.instance;
-  //NetworkListerner.foundPlayers = [];
 
-  let localPlayer:Player;
+  let localPlayer: Player;
 
   if (PARTY_CONTROLLER.localPlayer == undefined) {
-    localPlayer = new Player(params.get(0), params.get(8), params.get(2), new Guid(params.get(1)));
+    localPlayer = new Player(objectId, clusterId, name, createGuid(guid));
     localPlayer.isLocalPlayer = true;
     PARTY_CONTROLLER.loadLocalPlayer(localPlayer);
 
-    instance.sendPlayerAdded(localPlayer);
+    ViewController.instance.sendPlayerAdded(localPlayer);
   } else {
-    PARTY_CONTROLLER.localPlayer.setWorldId(params.get(0));
     localPlayer = PARTY_CONTROLLER.localPlayer;
-    localPlayer.setWorldMap(params.get(8));
-  }
-  let equipment = params.get(52);
-  let cast:Array<ItemEntity> = [];
-  for(let i = 0; i < equipment.length; i++){
-    let itemEntity:Array<ItemEntity> = ENTITY_CONTROLLER.getEquipmentById(equipment[i]);
-    if(itemEntity.length == 0) continue;
-    cast.push(itemEntity[0]);
+    localPlayer.setWorldId(objectId);
+    localPlayer.setWorldMap(clusterId);
   }
 
-  let convertedEquipment = Inventory.convertWorldIDInventoryToInventory(cast);
+  const equipmentWorldIds: Array<number> = readNumberList(response.parameters.get(JOIN_EQUIPMENT_KEY));
+  const equippedItems: Array<ItemEntity> = [];
+  for (const worldId of equipmentWorldIds) {
+    const foundItems: Array<ItemEntity> = ENTITY_CONTROLLER.getEquipmentById(worldId);
+    if (foundItems.length == 0) continue;
+    equippedItems.push(foundItems[0]);
+  }
+
   ENTITY_CONTROLLER.addRawPlayer(localPlayer);
-  localPlayer.inventory.updateEquipment(convertedEquipment);
+  localPlayer.inventory.updateEquipment(Inventory.convertWorldIDInventoryToInventory(equippedItems));
 
-  instance.sendMapChanged();
-  console.log("CAMBIO MAPA");
+  ViewController.instance.sendMapChanged();
 }
 
-function onDeath(params:any){
-  let idVictima = params.get(0);
-  let idCausante = params.get(2);
-  let nombreCausante = params.get(3);
+/**
+ * Funcion encargada de gestionar el derribo de un jugador
+ * @param event El evento recibido desde ao-network
+ */
+function onKnockedDown(event: AlbionEvent<typeof Events.KnockedDown>): void {
+  const { knockedDownObjectId, attackerObjectId, attackerName } = event.properties;
+  registerDeath(knockedDownObjectId, attackerObjectId, attackerName);
+}
 
-  let playerList:Array<Player> = PARTY_CONTROLLER.getPartyMemberfromID(idVictima);
-  if(playerList.length == 0) return;
-  let player:Player = playerList[0];
+/**
+ * Funcion encargada de gestionar el evento que deja inconsciente a un jugador. La librería no da nombre a sus
+ * parámetros, se leen por número con el mismo significado que en {@link onKnockedDown}
+ * @param event El evento recibido desde ao-network
+ */
+function onUnconscious(event: AlbionEvent<typeof Events.Unconcious>): void {
+  const victimId: PhotonValue | undefined = event.parameters.get(0);
+  const attackerId: PhotonValue | undefined = event.parameters.get(2);
+  const attackerName: PhotonValue | undefined = event.parameters.get(3);
 
-  player.registrarMuerte(new Muerte(idCausante, nombreCausante));
+  registerDeath(
+    typeof victimId == "number" ? victimId : undefined,
+    typeof attackerId == "number" ? attackerId : undefined,
+    typeof attackerName == "string" ? attackerName : undefined,
+  );
+}
+
+/**
+ * Registra la muerte de un miembro de la party, las de otros jugadores se ignoran
+ * @param victimId El ID del mundo de la víctima
+ * @param attackerId El ID del mundo del causante, si se conoce
+ * @param attackerName El nombre del causante, si se conoce
+ */
+function registerDeath(victimId: number | undefined, attackerId: number | undefined, attackerName: string | undefined): void {
+  if (victimId == undefined) return;
+
+  const players: Array<Player> = PARTY_CONTROLLER.getPartyMemberfromID(victimId);
+  if (players.length == 0) return;
+
+  players[0].registrarMuerte(new Muerte(attackerId ?? UNKNOWN_ATTACKER_ID, attackerName ?? UNKNOWN_ATTACKER_NAME));
 }
 
 /**
