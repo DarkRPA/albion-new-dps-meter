@@ -10,7 +10,14 @@
  * Ejemplo: el recurso "time" llama a getProgramTiming(). Su value es exactamente
  * la respuesta de main; aquí no se incrementa, se pausa ni se estima ese valor.
  */
-export function createCombatDataController(api, { onChange = () => {}, onError = () => {} } = {}) {
+function ignoreNotification() {
+  // Quien crea el controlador puede no necesitar todos los avisos.
+}
+
+export function createCombatDataController(
+  api,
+  { onChange = ignoreNotification, onError = ignoreNotification } = {}
+) {
   const ui = { mapReady: false, section: 'Combate', advanced: false, player: null }
   // Una entrada por dato global o por combinación de jugador y tipo de dato.
   // value: última respuesta; status: estado de carga para la interfaz.
@@ -28,15 +35,17 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
   let disposed = false
 
   // Una clave identifica el tipo de dato y el jugador al que pertenece.
-  const playerKey = (kind, name) => JSON.stringify([kind, name])
-  const scalar = (key, method) => ({ key, method, args: [], area: key })
-  const perPlayer = (kind, method, name) => ({
-    key: playerKey(kind, name),
-    method,
-    args: [name],
-    area: kind,
-    player: name
-  })
+  function playerKey(kind, name) {
+    return JSON.stringify([kind, name])
+  }
+
+  function scalar(key, method) {
+    return { key, method, args: [], area: key }
+  }
+
+  function perPlayer(kind, method, name) {
+    return { key: playerKey(kind, name), method, args: [name], area: kind, player: name }
+  }
 
   // La lista visible incluye al local aunque no esté entre los miembros del grupo.
   // Ambas fuentes proceden del back-end; esta lectura no ejecuta IPC.
@@ -74,21 +83,23 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
 
   // Registrar recursos no ejecuta IPC: pueden existir antes del cambio de zona.
   function ensureDemandedResources() {
-    return demanded().map((spec) => {
-      let entry = resources.get(spec.key)
-      if (!entry) {
-        const missing = missingMethods.has(spec.method)
-        entry = {
-          ...spec,
-          value: undefined,
-          status: missing ? 'unavailable' : 'idle',
-          dirty: !missing,
-          inFlight: false
-        }
-        resources.set(spec.key, entry)
-      }
-      return entry
-    })
+    const entries = []
+    for (const spec of demanded()) {
+      if (!resources.has(spec.key)) resources.set(spec.key, createEntry(spec))
+      entries.push(resources.get(spec.key))
+    }
+    return entries
+  }
+
+  function createEntry(spec) {
+    const missing = missingMethods.has(spec.method)
+    return {
+      ...spec,
+      value: undefined,
+      status: missing ? 'unavailable' : 'idle',
+      dirty: !missing,
+      inFlight: false
+    }
   }
 
   // Cada invalidación despacha las consultas aquí, sin depender de render ni de
@@ -112,8 +123,9 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
     entry.status = 'loading'
     // También comprobar la identidad de la entrada: puede haberse eliminado
     // porque el jugador salió y recreado con la misma clave antes de responder.
-    const isCurrent = () =>
-      !disposed && generation === token && resources.get(entry.key) === requested
+    function isCurrent() {
+      return !disposed && generation === token && resources.get(entry.key) === requested
+    }
     try {
       if (typeof api[entry.method] !== 'function') throw new Error('API_METHOD_UNAVAILABLE')
       const args = entry.area === 'history' ? [entry.player, entry.value?.cursor] : entry.args
@@ -201,6 +213,18 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
     return invalidate({ areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'controls'] })
   }
 
+  function handleMapNotice(notice) {
+    if (notice?.data === true) handleMapLoaded()
+  }
+
+  function handlePlayerAdded(playerName) {
+    invalidate({ areas: ['players', 'localPlayer', 'damage'], playerNames: [playerName] })
+  }
+
+  function refreshRoster() {
+    invalidate({ areas: ['players', 'localPlayer'] })
+  }
+
   // El mapa puede haberse cargado antes de que esta ventana escuchara mapa-cargado.
   async function checkIfMapIsLoaded() {
     if (typeof api.isMapLoaded !== 'function') return
@@ -224,21 +248,19 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
     if (started || disposed) return
     started = true
     ensureDemandedResources()
-    subscribe('onMapLoad', (payload) => {
-      if (payload?.data === true) handleMapLoaded()
-    })
+    subscribe('onMapLoad', handleMapNotice)
     // Los eventos envían el nombre; la lista y las estadísticas vienen de sus getters.
-    subscribe('onPlayerAdded', (playerName) =>
-      invalidate({ areas: ['players', 'localPlayer', 'damage'], playerNames: [playerName] })
-    )
-    subscribe('onPlayerRemoved', () => invalidate({ areas: ['players', 'localPlayer'] }))
-    subscribe('onLocalPlayerLeave', () => invalidate({ areas: ['players', 'localPlayer'] }))
+    subscribe('onPlayerAdded', handlePlayerAdded)
+    subscribe('onPlayerRemoved', refreshRoster)
+    subscribe('onLocalPlayerLeave', refreshRoster)
     checkIfMapIsLoaded()
   }
 
   return {
     start,
-    getView: () => ({ ...ui }),
+    getView() {
+      return { ...ui }
+    },
     getPlayerNames,
     // Leer para pintar nunca ejecuta IPC.
     read(key) {
@@ -278,7 +300,7 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
       if (disposed) return
       disposed = true
       generation++
-      subscriptions.forEach((unsubscribe) => unsubscribe())
+      for (const unsubscribe of subscriptions) unsubscribe()
       resources.clear()
     }
   }

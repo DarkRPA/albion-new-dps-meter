@@ -22,7 +22,7 @@ export function icon(name) {
 }
 
 export function fillIcons(root) {
-  root.querySelectorAll('[data-icon]').forEach((node) => {
+  for (const node of root.querySelectorAll('[data-icon]')) {
     node.innerHTML = icon(node.dataset.icon)
-  })
+  }
 }
