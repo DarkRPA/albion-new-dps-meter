@@ -42,3 +42,68 @@ describe('Arranque de la interfaz', function () {
     expect(controller.getView().mapReady).toBe(false)
   })
 })
+
+describe('Consultas de la interfaz', function () {
+  interface ChangeNotice {
+    areas: Array<string>
+    playerNames?: Array<string>
+  }
+
+  interface NoticeListener {
+    (notice: ChangeNotice): void
+  }
+
+  class CountingApi {
+    public readonly requestedPlayers: Array<string> = []
+    public bossRequests: number = 0
+    public notify: NoticeListener | undefined
+
+    public async isMapLoaded(): Promise<boolean> {
+      return true
+    }
+    public async getPlayers(): Promise<Array<string>> {
+      return ['Aliado', 'Otro']
+    }
+    public async getDamageAndDPS(name: string): Promise<object> {
+      this.requestedPlayers.push(name)
+      return {}
+    }
+    public async getBossHistory(): Promise<Array<unknown>> {
+      this.bossRequests++
+      return []
+    }
+    public onCombatDataChanged(listener: NoticeListener): void {
+      this.notify = listener
+    }
+  }
+
+  it('solo vuelve a pedir los datos del jugador que ha cambiado', async function () {
+    const api = new CountingApi()
+    createCombatDataController(api).start()
+    await finishPendingRequests()
+    api.requestedPlayers.length = 0
+
+    api.notify!({ areas: ['damage'], playerNames: ['Aliado'] })
+    await finishPendingRequests()
+
+    expect(api.requestedPlayers).toEqual(['Aliado'])
+  })
+
+  it('pide el historial de bosses al abrir su sección y cuando cambia', async function () {
+    const api = new CountingApi()
+    const controller = createCombatDataController(api)
+    controller.start()
+    await finishPendingRequests()
+    expect(api.bossRequests).toBe(0)
+
+    controller.setSection('Bosses')
+    await finishPendingRequests()
+    expect(api.bossRequests).toBe(1)
+
+    controller.setSection('Combate')
+    api.notify!({ areas: ['bossHistory'], playerNames: [] })
+    controller.setSection('Bosses')
+    await finishPendingRequests()
+    expect(api.bossRequests).toBe(2)
+  })
+})

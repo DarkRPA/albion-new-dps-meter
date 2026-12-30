@@ -2,30 +2,54 @@
 
 Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
-## Estado actual (2026-12-29)
+## Estado actual (2026-12-30)
 
-- Rama de trabajo: `arreglos-revision`, creada desde `main`. Sin push.
-- Análisis terminado y plan **aprobado** (copia completa más abajo).
-- **Todavía no se ha modificado ningún archivo de código.** Ningún arreglo F1–F20 está hecho.
-- La instalación de dependencias se interrumpió: `node_modules` puede faltar o estar incompleto.
+- Rama de trabajo: `arreglos-revision`, creada desde `main`. Sin push ni pull request.
+- **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
+- Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
+  mensajes inyectados en el sniffer. **Falta probarla dentro de Albion.**
 
-## Cómo continuar
+## Pendiente
 
-1. `git switch arreglos-revision`
-2. `npm ci --ignore-scripts` (sin `--ignore-scripts` si se quiere abrir la aplicación; necesita libpcap).
-3. Anotar el resultado previo de `npm run typecheck`, `npm run lint` y `npm run build`.
-4. Terminar el bloque 0 (Vitest) y seguir con los bloques 1 a 4. En cada uno: prueba que falla, arreglo, prueba que pasa, commit y actualizar esta bitácora.
+| Qué | Qué hace falta |
+|---|---|
+| Prueba en el juego | Cambio de mapa con party, mists o dragón, modo Boss, reinicio, doble clic en pausa y tabla de habilidades en ambas métricas |
+| M1, fama en avalonianas | Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
+| M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `GLOBAL_PULL_TIME` |
+| Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
+| Versión | `package.json` dice 4.1.1, pero la última release es la 4.2.0. Hay que publicar con una versión mayor o el aviso de actualización saldrá siempre |
+| `AGENTS.md` | No está en git |
 
-## Decisiones tomadas por el usuario
+## Cómo está organizado lo nuevo
 
-- Muertes: una por caída, aunque lleguen los eventos de derribo e inconsciencia.
-- Tabla de habilidades: daño o curación según la métrica elegida.
-- Tests: Vitest como dependencia de desarrollo.
-- Licencia (MIT frente a la GPL-3.0 de ao-network-revitalized): se decide más adelante.
+- `tests/`: pruebas con Vitest. `tests/apoyo/` sustituye a Electron y al sniffer; `sesion.ts` tiene las acciones comunes.
+- `scripts/reducirDatosEstaticos.ts`: plugin de Vite que reduce `items.json` y `spells.json` al compilar. Los originales no
+  se modifican. **Si se empieza a usar un campo nuevo de esos JSON, hay que añadirlo ahí.**
+- `ChangeController`: anota qué datos cambian y `ViewController` avisa a la interfaz cada segundo. **Todo dato nuevo que
+  cambie debe anotarse**, porque la interfaz ya no consulta periódicamente.
+- `BossHistoryController`: resumen de cada boss, solo en memoria. "Reiniciar" no lo borra. Se exporta a JSON desde la vista.
+- `ConfigController`: preferencias en `config.json`, en la carpeta de datos de la aplicación.
+- `NetworkController`: consulta la última release en GitHub. Se puede desactivar en Ajustes.
+- `FameRecorder`: grabadora de diagnóstico para M1.
+
+## Decisiones
+
+- Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`).
+- Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.
+- El DPS de un pull se reparte en 4 s como mínimo, también mientras el pull sigue abierto.
+- Los miembros de la party se identifican por GUID y después por nombre. El ID de mundo cambia en cada mapa.
+- En el código no se usan funciones lambda (`AGENTS.md`).
+
+## Comandos
+
+- `npm ci` instala todo; `cap` necesita las cabeceras de libpcap para compilar.
+- `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`.
 
 ---
 
-# Revisión de albion-new-dps-meter: errores, arreglos y mejoras
+# Plan original (histórico)
+
+Las rutas y líneas corresponden al código anterior a los arreglos.
 
 ## Contexto
 

@@ -24,6 +24,9 @@
               >
                 <span data-icon="swords"></span><span class="rail-label">Combate</span>
               </button>
+              <button data-section="Bosses" aria-label="Bosses" aria-pressed="false">
+                <span data-icon="skull"></span><span class="rail-label">Bosses</span>
+              </button>
               <button data-section="Ajustes" aria-label="Ajustes" aria-pressed="false">
                 <span data-icon="settings"></span><span class="rail-label">Ajustes</span>
               </button>
@@ -92,6 +95,16 @@
         </footer>
 
               </section>
+              <section id="bosses-view" hidden>
+                <div class="heading">
+                  <div>
+                    <span class="eyebrow">Sesión actual</span>
+                    <h2>Historial de bosses</h2>
+                  </div>
+                  <button class="tool" data-action="export-bosses" disabled>Exportar a JSON</button>
+                </div>
+                <div id="boss-history"></div>
+              </section>
               <section id="settings-view" hidden>
                 <div class="heading">
                   <div>
@@ -110,6 +123,17 @@
                     <option value="large">Grandes</option>
                   </select>
                 </label>
+                <label class="setting" for="check-updates">
+                  <span>
+                    Buscar versiones nuevas al abrir
+                    <small class="muted">Consulta la última versión publicada en GitHub</small>
+                  </span>
+                  <input id="check-updates" type="checkbox" />
+                </label>
+                <div class="update-status">
+                  <span id="update-status" class="muted small" role="status">Comprobando la versión…</span>
+                  <button class="tool" id="open-release" data-action="open-release" hidden>Descargar</button>
+                </div>
                 <section class="accent-settings" aria-labelledby="accent-title">
                   <h3 id="accent-title">Color de acentuación</h3>
                   <p class="muted">Personaliza los botones, las selecciones y el gráfico. Se guarda en este equipo.</p>

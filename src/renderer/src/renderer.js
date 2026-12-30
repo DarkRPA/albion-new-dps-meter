@@ -87,7 +87,6 @@ let metric = 'damage'
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let scheduled = false
 let noticeTimer
-let pollTimer
 let graphObserver
 
 // Último HTML escrito en cada elemento. No sirve comparar con innerHTML: el navegador
@@ -404,18 +403,26 @@ function deathMarks(deaths, endMs, scaleMs) {
 
 // Leer los últimos valores de la caché y escribirlos en el DOM.
 // Si main devuelve el mismo tiempo, el contador muestra el mismo tiempo.
+const scrollPanelIds = {
+  Combate: 'combat-scroll',
+  Bosses: 'bosses-view',
+  Ajustes: 'settings-view'
+}
+
 function render() {
   const ui = data.getView()
   node('no-map-screen').hidden = ui.mapReady || ui.section !== 'Combate'
   node('copy-fallback').hidden = ui.section !== 'Combate' || !ui.mapReady || node('copy-fallback').hidden
   const main = root.querySelector('main')
-  const scrollPanel = ui.section === 'Combate' ? node('combat-scroll') : node('settings-view')
+  const scrollPanel = node(scrollPanelIds[ui.section])
   const scroll = scrollPanel.scrollTop
   const focused = document.activeElement
   const focusKey = main.contains(focused) ? focusableAttribute(focused) : undefined
   const focusValue = focusKey && focused.getAttribute(focusKey)
   node('combat-view').hidden = ui.section !== 'Combate' || !ui.mapReady
+  node('bosses-view').hidden = ui.section !== 'Bosses'
   node('settings-view').hidden = ui.section !== 'Ajustes'
+  if (ui.section === 'Bosses') renderBossHistory()
   markPressedButton('section', ui.section)
   const advanced = root.querySelector('[data-action="advanced"]')
   advanced.classList.toggle('active', ui.advanced)
@@ -484,6 +491,85 @@ function markPressedButton(group, selectedValue) {
   }
 }
 
+function renderBossHistory() {
+  const bosses = data.read('bossHistory') ?? []
+  root.querySelector('[data-action="export-bosses"]').disabled = !bosses.length
+  if (!bosses.length) {
+    put('boss-history', '<p class="skills-empty">Todavía no hay bosses. Activa el Modo Boss al empezar el combate y desactívalo al terminar.</p>')
+    return
+  }
+
+  let html = ''
+  for (const boss of bosses) {
+    html += bossSummary(boss)
+  }
+  put('boss-history', html)
+}
+
+function bossSummary({ id, finishedAt, durationMs, players }) {
+  let rows = ''
+  for (const { name, damage, dps, healing, hps, deaths } of players) {
+    rows += `<tr><td>${esc(name)}</td><td class="gold">${fmt(damage)}</td><td>${fmt(dps)}/s</td><td class="green">${fmt(healingMagnitude(healing))}</td><td>${fmt(healingMagnitude(hps))}/s</td><td><span class="red">${exact(deaths)}</span></td></tr>`
+  }
+  const finishTime = new Date(finishedAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
+  return `<section class="boss-record"><div class="heading"><h3>Boss ${id}</h3><span class="muted small">${finishTime} · Duración ${clock(durationMs)}</span></div><div class="table-scroll"><table aria-label="Resumen del boss ${id}"><thead><tr><th>JUGADOR</th><th>DAÑO</th><th>DPS</th><th>CURACIÓN</th><th>HPS</th><th>MUERTES</th></tr></thead><tbody>${rows}</tbody></table></div></section>`
+}
+
+async function exportBossHistory() {
+  try {
+    if (await api.exportBossHistory()) feedback('Historial de bosses exportado')
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido exportar el historial de bosses.')
+  }
+}
+
+async function openReleasePage() {
+  try {
+    await api.openReleasePage()
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido abrir la página de descarga.')
+  }
+}
+
+async function loadUpdatePreference() {
+  try {
+    const config = await api.getConfig()
+    node('check-updates').checked = config.checkForUpdates
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+async function saveUpdatePreference(event) {
+  try {
+    await api.updateConfig({ checkForUpdates: event.target.checked })
+    await showUpdateStatus()
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido guardar la preferencia.')
+  }
+}
+
+// Main consulta la última versión publicada; aquí solo se muestra el resultado.
+async function showUpdateStatus() {
+  const updateStatus = await api.getUpdateStatus()
+  node('open-release').hidden = !updateStatus?.isUpdateAvailable
+  node('update-status').textContent = updateMessage(updateStatus)
+  if (updateStatus?.isUpdateAvailable) {
+    feedback(`Hay una versión nueva: ${updateStatus.latestVersion}. Puedes descargarla desde Ajustes.`)
+  }
+}
+
+function updateMessage(updateStatus) {
+  if (!updateStatus) return 'La comprobación está desactivada.'
+  const { currentVersion, latestVersion, isUpdateAvailable } = updateStatus
+  if (!latestVersion) return `Versión ${currentVersion}. No se ha podido comprobar si hay otra más reciente.`
+  if (isUpdateAvailable) return `Versión ${currentVersion}. Disponible la ${latestVersion}.`
+  return `Versión ${currentVersion}. Es la más reciente.`
+}
+
 async function copyData() {
   const lines = [`Jugador | ${metric === 'damage' ? 'Daño | DPS' : 'Curación | HPS'} | Aporte`]
   for (const { name, amount, rate, share } of rankedPlayers()) {
@@ -508,6 +594,14 @@ async function handleClick(event) {
   if (!button || !root.contains(button) || button.disabled) return
   if (button.dataset.section) {
     data.setSection(button.dataset.section)
+    return
+  }
+  if (button.dataset.action === 'export-bosses') {
+    await exportBossHistory()
+    return
+  }
+  if (button.dataset.action === 'open-release') {
+    await openReleasePage()
     return
   }
   if (!data.getView().mapReady || data.getView().section !== 'Combate') return
@@ -652,6 +746,7 @@ let savedRowSize = defaultRowSize
 try { savedRowSize = localStorage.getItem(rowSizeStorageKey) || defaultRowSize } catch { /* Usar el tamaño inicial. */ }
 applyRowSize(savedRowSize, false)
 node('row-size').addEventListener('change', handleRowSizeChange)
+node('check-updates').addEventListener('change', saveUpdatePreference)
 root.addEventListener('error', removeBrokenImage, true)
 
 function handleRowSizeChange(event) {
@@ -668,16 +763,15 @@ if (!api) {
   node('connection-error').textContent =
     'No se ha podido conectar con la aplicación. Abre el medidor desde Electron.'
 } else {
-  data.start()
-  // Frecuencia de consultas, no contador de sesión: cada segundo pedimos datos.
-  // El tiempo mostrado solo cambia cuando getProgramTiming devuelve otro valor.
+  // Main avisa cada segundo de lo que ha cambiado, incluido el tiempo de sesión.
   // La pausa y el reinicio del tiempo son responsabilidad del back-end.
-  pollTimer = setInterval(data.pollLegacy, 1000)
+  data.start()
+  loadUpdatePreference()
+  showUpdateStatus()
 }
 window.addEventListener('beforeunload', releaseResources)
 
 function releaseResources() {
-  clearInterval(pollTimer)
   clearTimeout(noticeTimer)
   graphObserver?.disconnect()
   data.dispose()

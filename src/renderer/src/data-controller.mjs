@@ -3,7 +3,7 @@
  * Adquisición de datos independiente del DOM, según ViewController.ts.
  * No calcula DPS, fama/h, porcentajes, medias, conteos ni tiempo de juego.
  * Recorrido de una actualización:
- * evento de main o pollLegacy → invalidate → refresh → load → getter del preload.
+ * evento de main → invalidate → refresh → load → getter del preload.
  * La respuesta se guarda en resources y onChange solicita repintar la vista.
  * render() consulta esa caché mediante read(); no solicita datos al back-end.
  *
@@ -61,6 +61,7 @@ export function createCombatDataController(
   function demanded() {
     // Los controles siguen visibles en el pie incluso dentro de Ajustes.
     const controls = [scalar('paused', 'isPaused'), scalar('bossMode', 'isBossMode')]
+    if (ui.section === 'Bosses') return [scalar('bossHistory', 'getBossHistory'), ...controls]
     if (ui.section !== 'Combate') return controls
     const list = [
       scalar('players', 'getPlayers'),
@@ -248,6 +249,7 @@ export function createCombatDataController(
     started = true
     ensureDemandedResources()
     subscribe('onMapLoad', handleMapNotice)
+    subscribe('onCombatDataChanged', invalidate)
     // Los eventos envían el nombre; la lista y las estadísticas vienen de sus getters.
     subscribe('onPlayerAdded', handlePlayerAdded)
     subscribe('onPlayerRemoved', refreshRoster)
@@ -270,7 +272,7 @@ export function createCombatDataController(
     },
     playerKey,
     setSection(section) {
-      if (!['Combate', 'Ajustes'].includes(section) || ui.section === section) return
+      if (!['Combate', 'Bosses', 'Ajustes'].includes(section) || ui.section === section) return
       ui.section = section
       onChange('section')
       return refresh()
@@ -288,13 +290,6 @@ export function createCombatDataController(
       return refresh()
     },
     invalidate,
-    // ViewController no emite combat-data-changed: los datos se consultan periódicamente.
-    // El temporizador exterior consulta; nunca calcula ni incrementa el tiempo.
-    pollLegacy() {
-      return invalidate({
-        areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'controls']
-      })
-    },
     dispose() {
       if (disposed) return
       disposed = true
