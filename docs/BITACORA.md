@@ -6,8 +6,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 - Rama de trabajo: `registro-combate`, creada desde `arreglos-revision`, que a su vez sale de `main`. Sin push ni pull request.
 - **En curso: bosses automáticos, daño recibido y rediseño del registro de combate.** El diseño aprobado está en
-  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hechos: bloque 0 (grabaciones) y bloque 1
-  (tramos en lugar de snapshots).
+  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hechos: bloque 0 (grabaciones), bloque 1
+  (tramos en lugar de snapshots) y bloque 2 (bosses automáticos).
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   mensajes inyectados en el sniffer. **Falta probarla dentro de Albion.**
@@ -17,6 +17,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | Qué | Qué hace falta |
 |---|---|
 | Prueba en el juego | Cambio de mapa con party, mists o dragón, modo Boss, reinicio, doble clic en pausa y tabla de habilidades en ambas métricas |
+| **Bosses automáticos en el juego** | Pelear con un boss conocido y comprobar que el nombre es correcto (`MOB_INDEX_OFFSET`, 16) y que termina como "Derrotado" al morir. Solo está probado con la mazmorra simulada |
 | M1, fama en avalonianas | Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
@@ -36,6 +37,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - `SessionQueries`: las consultas de la interfaz. `ViewController` se queda con la ventana, los avisos y las acciones.
 - `ChangeController`: anota qué datos cambian y `ViewController` avisa a la interfaz cada segundo. **Todo dato nuevo que
   cambie debe anotarse**, porque la interfaz ya no consulta periódicamente.
+- `Mob`: reconoce a los bosses con `mobs.json`. Si la vida no encaja con el catálogo, no lo trata como boss.
 - Historial de bosses: en `EncounterController`, solo en memoria. "Reiniciar" no lo borra. Se exporta a JSON desde la vista.
 - `ConfigController`: preferencias en `config.json`, en la carpeta de datos de la aplicación.
 - `NetworkController`: consulta la última release en GitHub. Se puede desactivar en Ajustes.
@@ -56,6 +58,10 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 ## Decisiones
 
 - El daño de cada boss se guarda aparte y no suma en la sesión (decisión del usuario).
+- Un boss detectado termina al morir, al cambiar de mapa o tras 60 s sin golpes. El que empieza el usuario con el botón solo
+  lo termina él. Los `miniboss` no se detectan solos, para no llenar el historial.
+- **Albion no envía la vida restante en el golpe que mata**; no envía un 0. Lo resuelve `readRemainingHealth`.
+- La gráfica de un boss va por intervalos de 5 s, pues un boss suele ser un único pull.
 
 - Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`, en `EncounterController`).
 - Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.

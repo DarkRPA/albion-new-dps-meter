@@ -1,7 +1,9 @@
+import { HealthChange } from "../models/combat/HealthChange";
 import { Muerte } from "../models/damage/Muerte";
 import { Spell } from "../models/damage/Spell";
 import { Guid } from "../models/entities/Guid";
 import { ItemEntity } from "../models/entities/ItemEntity";
+import { Mob } from "../models/entities/Mob";
 import { Player } from "../models/entities/Player";
 import { RawPlayer } from "../models/entities/RawPlayer";
 import { ProgramTime } from "../models/ProgramTime";
@@ -31,8 +33,8 @@ export class SessionController{
     public readonly party:PartyController = new PartyController();
     public readonly entities:EntityController = new EntityController();
     public readonly statistics:StatisticController = new StatisticController();
-    public readonly encounters:EncounterController = new EncounterController();
     public readonly changes:ChangeController = new ChangeController();
+    public readonly encounters:EncounterController = new EncounterController(this.changes);
     private readonly programTime:ProgramTime = ProgramTime.getInstance();
 
     /**
@@ -48,6 +50,9 @@ export class SessionController{
             this.programTime.programStarted = true;
             this.programTime.startingTime = performance.now();
         }
+
+        this.encounters.abandonBoss();
+        this.entities.clearMobs();
 
         const isFirstMap:boolean = this.party.localPlayer == undefined;
         const localPlayer:Player = this.party.localPlayer ?? this.createLocalPlayer(identity);
@@ -136,6 +141,16 @@ export class SessionController{
         this.entities.addItemEntity(new ItemEntity(worldId, this.getCurrentMap(), itemId));
     }
 
+    /**
+     * Registra una criatura que aparece cerca del jugador local
+     * @param worldId El ID que tiene en este mapa
+     * @param mobIndex El ID del tipo de criatura
+     * @param maxHitPoints Su vida máxima, si se conoce
+     */
+    public registerMob(worldId:number, mobIndex:number, maxHitPoints:number|undefined):void{
+        this.entities.addMob(Mob.create(worldId, this.getCurrentMap(), mobIndex, maxHitPoints));
+    }
+
     public changeEquipment(worldId:number, equipmentIds:Array<number>):void{
         const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId)[0];
         if(rawPlayer == undefined) return;
@@ -154,19 +169,44 @@ export class SessionController{
     }
 
     /**
-     * Registra un golpe o una curación. Se ignora si la sesión está en pausa o si el causante no es de la party
-     * @param causerWorldId El ID de mundo del causante
-     * @param healthChange El cambio en la vida de la víctima: negativo si es daño, positivo si es curación
-     * @param spellId El ID del hechizo utilizado
+     * Registra un golpe o una curación. Se ignora si la sesión está en pausa
+     * @param change El golpe o la curación
      */
-    public registerHealthChange(causerWorldId:number, healthChange:number, spellId:number):void{
-        if(!this.programTime.programStarted || this.programTime.paused || Number.isNaN(healthChange)) return;
+    public registerHealthChange(change:HealthChange):void{
+        if(!this.programTime.programStarted || this.programTime.paused || Number.isNaN(change.amount)) return;
 
-        const causer:Player|undefined = this.findPartyMemberByWorldId(causerWorldId);
-        if(causer == undefined) return;
+        const timestamp:number = this.programTime.elapsedTime();
+        this.encounters.abandonInactiveBoss(timestamp);
 
-        this.encounters.registerHit(causer, -healthChange, Spell.getSpellFromID(spellId), this.programTime.elapsedTime());
+        const causer:Player|undefined = this.findPartyMemberByWorldId(change.causerWorldId);
+        const victim:Player|undefined = this.findPartyMemberByWorldId(change.victimWorldId);
+        const victimBoss:Mob|undefined = this.findBossByWorldId(change.victimWorldId);
+        const isDamage:boolean = change.amount < 0;
+
+        if(isDamage && causer != undefined && victimBoss != undefined) this.encounters.registerBossContact(victimBoss, timestamp);
+        if(isDamage && victim != undefined) this.registerBossAttack(change.causerWorldId, timestamp);
+        if(causer != undefined) this.registerPartyHit(causer, change, timestamp, victimBoss != undefined);
+
+        const isVictimDead:boolean = isDamage && change.remainingHealth != undefined && change.remainingHealth <= 0;
+        if(victimBoss != undefined && isVictimDead) this.encounters.registerBossDefeat(victimBoss, timestamp);
+    }
+
+    private registerBossAttack(attackerWorldId:number, timestamp:number):void{
+        const attackingBoss:Mob|undefined = this.findBossByWorldId(attackerWorldId);
+        if(attackingBoss != undefined) this.encounters.registerBossContact(attackingBoss, timestamp);
+    }
+
+    private registerPartyHit(causer:Player, change:HealthChange, timestamp:number, isAgainstBoss:boolean):void{
+        const spell:Spell = Spell.getSpellFromID(change.spellId);
+        this.encounters.registerHit(causer, -change.amount, spell, timestamp, isAgainstBoss);
         this.changes.registerPlayerChange(causer.getName(), "damage", "history", "abilities");
+    }
+
+    /**
+     * Comprueba lo que depende del paso del tiempo y no de un mensaje de Albion. Debe llamarse periódicamente
+     */
+    public update():void{
+        this.encounters.abandonInactiveBoss(this.programTime.elapsedTime());
     }
 
     /**
@@ -189,7 +229,8 @@ export class SessionController{
      * @param worldId El ID del mundo recibido en un evento
      * @returns El miembro de la party o undefined si ese ID no es de ninguno
      */
-    private findPartyMemberByWorldId(worldId:number):Player|undefined{
+    private findPartyMemberByWorldId(worldId:number|undefined):Player|undefined{
+        if(worldId == undefined) return undefined;
         const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId)[0];
         if(rawPlayer == undefined) return undefined;
 
@@ -202,6 +243,16 @@ export class SessionController{
         // Si por temas de albion el equipamiento del jugador no ha llegado se lo reiniciamos desde los datos que hemos recibido en NewCharacter
         if(player.inventory.getEquipment().mainWeapon == undefined) player.inventory = rawPlayer.inventory;
         return player;
+    }
+
+    /**
+     * @param worldId El ID del mundo recibido en un evento
+     * @returns El boss que tiene ese ID o undefined si no es de ninguno o ya no hay que guardar aparte su combate
+     */
+    private findBossByWorldId(worldId:number|undefined):Mob|undefined{
+        if(worldId == undefined) return undefined;
+        const mob:Mob|undefined = this.entities.getMobById(worldId);
+        return mob?.isTrackableBoss() ? mob : undefined;
     }
 
     public addFame(fame:number):void{
@@ -221,7 +272,6 @@ export class SessionController{
     public changeBossMode(isActive:boolean):void{
         if(isActive) this.encounters.startBoss(this.programTime.elapsedTime());
         else this.encounters.finishBoss(this.programTime.elapsedTime());
-        this.changes.registerSessionChange("bossHistory");
     }
 
     /**
@@ -232,7 +282,6 @@ export class SessionController{
         this.encounters.restartSession();
         this.statistics.restart();
         this.programTime.resetTimings();
-        this.changes.registerSessionChange("bossHistory");
     }
 
     private getCurrentMap():string{

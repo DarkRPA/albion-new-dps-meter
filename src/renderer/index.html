@@ -75,7 +75,7 @@
                       </div>
                     </div>
                     <div id="players-table"></div>
-
+                    <div id="boss-aside"></div>
                   </section>
                   <aside id="player-inspector" class="inspector" hidden></aside>
                 </div>
@@ -101,7 +101,13 @@
                     <span class="eyebrow">Sesión actual</span>
                     <h2>Historial de bosses</h2>
                   </div>
-                  <button class="tool" data-action="export-bosses" disabled>Exportar a JSON</button>
+                  <div class="boss-tools">
+                    <div class="switches" aria-label="Métrica del detalle">
+                      <button data-metric="damage" class="active" aria-pressed="true">Daño</button
+                      ><button data-metric="healing" aria-pressed="false">Curación</button>
+                    </div>
+                    <button class="tool" data-action="export-bosses" disabled>Exportar a JSON</button>
+                  </div>
                 </div>
                 <div id="boss-history"></div>
               </section>

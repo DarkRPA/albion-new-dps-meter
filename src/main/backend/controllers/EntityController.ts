@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { ItemEntity } from "../models/entities/ItemEntity";
+import { Mob } from "../models/entities/Mob";
 import { RawPlayer } from "../models/entities/RawPlayer";
 
 /**
@@ -10,6 +11,8 @@ export class EntityController{
     
     public playerEntityList:Array<RawPlayer> = [];
     public equipmentEntityList:Array<ItemEntity> = [];
+    /** Las criaturas del mapa actual, por su ID de mundo */
+    private readonly mobs:Map<number, Mob> = new Map();
 
     /**
      * Registra a un jugador que podría entrar en la party en un futuro. Sustituye cualquier registro anterior del mismo
@@ -93,8 +96,26 @@ export class EntityController{
         return foundItems;
     }
 
+    /**
+     * Registra una criatura. Si su ID ya estaba en uso, sustituye a la anterior
+     * @param mob La criatura que ha aparecido
+     */
+    public addMob(mob:Mob):void{
+        this.mobs.set(mob.getWorldId(), mob);
+    }
+
+    public getMobById(id:number):Mob|undefined{
+        return this.mobs.get(id);
+    }
+
+    /** Olvida a las criaturas. Hace falta en cada cambio de mapa, pues Albion vuelve a repartir los ID's */
+    public clearMobs():void{
+        this.mobs.clear();
+    }
+
     public reset(){
         this.playerEntityList = [];
         this.equipmentEntityList = [];
+        this.clearMobs();
     }
 }

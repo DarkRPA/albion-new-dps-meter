@@ -10,7 +10,10 @@ import { Player } from "../models/entities/Player";
 import { ProgramTime } from "../models/ProgramTime";
 import { SESSION } from "../session";
 import {
+  getActiveBossName,
   getBossHistory,
+  getBossPlayerDetail,
+  getBossSummary,
   getCrediFame,
   getFame,
   getFamePerHour,
@@ -94,6 +97,7 @@ export class ViewController{
      * Avisa a la interfaz de los datos que han cambiado desde el último aviso, para que solo vuelva a pedir esos
      */
     sendPendingChanges():void{
+      SESSION.update();
       const programTime:ProgramTime = ProgramTime.getInstance();
       if(programTime.programStarted && !programTime.paused) SESSION.changes.registerSessionChange("time");
 
@@ -136,7 +140,11 @@ export class ViewController{
       ipcMain.handle("is-boss-mode", isBossMode);
       ipcMain.handle("is-map-loaded", isMapLoaded);
 
+      ipcMain.handle("get-active-boss-name", getActiveBossName);
+
       ipcMain.handle("get-boss-history", getBossHistory);
+      ipcMain.handle("get-boss-summary", getBossSummary);
+      ipcMain.handle("get-boss-player-detail", getBossPlayerDetail);
       ipcMain.handle("export-boss-history", this.exportBossHistory.bind(this));
 
       ipcMain.handle("get-config", getConfig);

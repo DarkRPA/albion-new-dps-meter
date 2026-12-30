@@ -1,5 +1,5 @@
-/** Traducciones de un texto, indexadas por el código de su idioma */
-export type Translations = Record<string, string>;
+/** Traducciones de un texto, indexadas por el código de su idioma. No todos los textos están en todos los idiomas */
+export type Translations = Record<string, string|undefined>;
 
 export class Localization{
     static selectedLanguage:string = "es";

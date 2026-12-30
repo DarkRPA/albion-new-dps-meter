@@ -72,6 +72,9 @@ describe('Consultas de la interfaz', function () {
       this.bossRequests++
       return []
     }
+    public async getBossPlayerDetail(bossId: number, name: string): Promise<object> {
+      return { bossId, name }
+    }
     public onCombatDataChanged(listener: NoticeListener): void {
       this.notify = listener
     }
@@ -87,6 +90,21 @@ describe('Consultas de la interfaz', function () {
     await finishPendingRequests()
 
     expect(api.requestedPlayers).toEqual(['Aliado'])
+  })
+
+  it('conserva el detalle de un boss aunque su jugador ya no esté en la party', async function () {
+    const api = new CountingApi()
+    const controller = createCombatDataController(api)
+    controller.start()
+    await finishPendingRequests()
+    controller.setSection('Bosses')
+    controller.selectBoss(1, 'Antiguo')
+    await finishPendingRequests()
+    api.notify!({ areas: ['players'] })
+    await finishPendingRequests()
+
+    const detailKey: string = controller.bossDetailKey(1, 'Antiguo')
+    expect(controller.read(detailKey)).toEqual({ bossId: 1, name: 'Antiguo' })
   })
 
   it('pide el historial de bosses al abrir su sección y cuando cambia', async function () {

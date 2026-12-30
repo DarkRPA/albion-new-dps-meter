@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { IConfig } from "../main/backend/models/config/IConfig";
 import type {
+  BossPlayerDetail,
   BossRecord,
+  BossSummary,
   CombatDataChanged,
   MapLoaded,
   PlayerAbilities,
@@ -104,9 +106,20 @@ export const mainApi = {
     return ipcRenderer.invoke("is-boss-mode");
   },
 
+  /** Ausente si no hay ningún boss activo o no se ha reconocido. */
+  getActiveBossName(): Promise<string | undefined> {
+    return ipcRenderer.invoke("get-active-boss-name");
+  },
+
   // Bosses terminados, primero el más reciente.
   getBossHistory(): Promise<BossRecord[]> {
     return ipcRenderer.invoke("get-boss-history");
+  },
+  getBossSummary(): Promise<BossSummary> {
+    return ipcRenderer.invoke("get-boss-summary");
+  },
+  getBossPlayerDetail(bossId: number, playerName: string): Promise<BossPlayerDetail | undefined> {
+    return ipcRenderer.invoke("get-boss-player-detail", bossId, playerName);
   },
   /** Devuelve false si el usuario cancela. */
   exportBossHistory(): Promise<boolean> {

@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
 import { GameEventListener } from '../../src/main/backend/capture/GameEventListener'
+import { MOB_INDEX_OFFSET } from '../../src/main/backend/models/entities/Mob'
+import MOBS from '../../src/main/backend/models/static/mobs.json'
 import { ProgramTime } from '../../src/main/backend/models/ProgramTime'
 import { SESSION } from '../../src/main/backend/session'
 import { ViewController } from '../../src/main/backend/view/ViewController'
@@ -146,6 +148,45 @@ export function dealDamage(
     healthChange: -damage,
     causingSpellIndex: spellId
   })
+}
+
+export interface HitOptions {
+  /** Vida que le queda a la víctima. Albion no la indica en el golpe que mata */
+  remainingHealth?: number
+  spellId?: number
+}
+
+/** Simula un golpe con todos sus datos, tanto el causante como la víctima */
+export function hit(
+  causerWorldId: number,
+  victimWorldId: number,
+  damage: number,
+  options: HitOptions = {}
+): void {
+  emitEvent(Events.HealthUpdate, {
+    affectedObjectId: victimWorldId,
+    healthChange: -damage,
+    newHealthValue: options.remainingHealth,
+    causerObjectId: causerWorldId,
+    causingSpellIndex: options.spellId ?? FIRST_SPELL_ID
+  })
+}
+
+/**
+ * Simula que aparece una criatura cerca del jugador local
+ * @param worldId El ID que tendrá en el mapa
+ * @param uniqueName Su identificador en mobs.json
+ * @param healthFactor Su vida, en proporción a la de mobs.json
+ */
+export function showMob(worldId: number, uniqueName: string, healthFactor: number = 1): void {
+  for (let i = 0; i < MOBS.length; i++) {
+    if (MOBS[i].uniqueName != uniqueName) continue
+
+    const maxHitPoints: number = MOBS[i].maxHitPoints * healthFactor
+    emitEvent(Events.NewMob, { objectId: worldId, mobIndex: i + MOB_INDEX_OFFSET, maxHitPoints })
+    return
+  }
+  throw new Error(`No existe la criatura ${uniqueName}`)
 }
 
 export function invokeChannel<Result>(channel: string, ...values: Array<unknown>): Result {

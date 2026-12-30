@@ -18,7 +18,15 @@ export function createCombatDataController(
   api,
   { onChange = ignoreNotification, onError = ignoreNotification } = {}
 ) {
-  const ui = { mapReady: false, section: 'Combate', advanced: false, player: null }
+  const ui = {
+    mapReady: false,
+    section: 'Combate',
+    advanced: false,
+    player: null,
+    // Boss terminado que se está consultando y jugador del que se muestra el detalle.
+    bossId: null,
+    bossPlayer: null
+  }
   // Una entrada por dato global o por combinación de jugador y tipo de dato.
   // value: última respuesta; status: estado de carga para la interfaz.
   // dirty: hay que volver a consultar; inFlight: ya hay una petición pendiente.
@@ -46,6 +54,21 @@ export function createCombatDataController(
     return { key: playerKey(kind, name), method, args: [name], area: kind, player: name }
   }
 
+  // El detalle de un boss no pertenece a la party actual: no lleva player, para que
+  // reconcileRoster no lo elimine cuando ese jugador sale de ella.
+  function bossDetailKey(bossId, name) {
+    return JSON.stringify(['bossDetail', bossId, name])
+  }
+
+  function bossDetail(bossId, name) {
+    return {
+      key: bossDetailKey(bossId, name),
+      method: 'getBossPlayerDetail',
+      args: [bossId, name],
+      area: 'bossHistory'
+    }
+  }
+
   // La lista visible incluye al local aunque no esté entre los miembros del grupo.
   // Ambas fuentes proceden del back-end; esta lectura no ejecuta IPC.
   function getPlayerNames() {
@@ -60,8 +83,16 @@ export function createCombatDataController(
   // La vista avanzada solo demanda el historial del jugador seleccionado.
   function demanded() {
     // Los controles siguen visibles en el pie incluso dentro de Ajustes.
-    const controls = [scalar('paused', 'isPaused'), scalar('bossMode', 'isBossMode')]
-    if (ui.section === 'Bosses') return [scalar('bossHistory', 'getBossHistory'), ...controls]
+    const controls = [
+      scalar('paused', 'isPaused'),
+      scalar('bossMode', 'isBossMode'),
+      scalar('bossName', 'getActiveBossName')
+    ]
+    if (ui.section === 'Bosses') {
+      const list = [scalar('bossHistory', 'getBossHistory'), ...controls]
+      if (ui.bossId !== null && ui.bossPlayer) list.push(bossDetail(ui.bossId, ui.bossPlayer))
+      return list
+    }
     if (ui.section !== 'Combate') return controls
     const list = [
       scalar('players', 'getPlayers'),
@@ -69,6 +100,7 @@ export function createCombatDataController(
       scalar('time', 'getProgramTiming'),
       scalar('fame', 'getFame'),
       scalar('creditFame', 'getCrediFame'),
+      { key: 'bossSummary', method: 'getBossSummary', args: [], area: 'bossHistory' },
       ...controls
     ]
     const names = getPlayerNames()
@@ -194,7 +226,8 @@ export function createCombatDataController(
     // También después de reset: invalidar no depende de una carga anterior.
     ensureDemandedResources()
     for (const entry of resources.values()) {
-      const area = ['paused', 'bossMode'].includes(entry.area) ? 'controls' : entry.area
+      const isControl = ['paused', 'bossMode', 'bossName'].includes(entry.area)
+      const area = isControl ? 'controls' : entry.area
       if (!areas.includes(area)) continue
       if (entry.player && playerNames && !playerNames.includes(entry.player)) continue
       entry.dirty = !missingMethods.has(entry.method)
@@ -271,6 +304,7 @@ export function createCombatDataController(
       return resources.get(key)?.status ?? 'idle'
     },
     playerKey,
+    bossDetailKey,
     setSection(section) {
       if (!['Combate', 'Bosses', 'Ajustes'].includes(section) || ui.section === section) return
       ui.section = section
@@ -286,6 +320,14 @@ export function createCombatDataController(
     selectPlayer(name) {
       if (ui.player === name) return
       ui.player = name
+      onChange('selection')
+      return refresh()
+    },
+    // bossId null cierra el detalle.
+    selectBoss(bossId, playerName) {
+      if (ui.bossId === bossId && ui.bossPlayer === playerName) return
+      ui.bossId = bossId
+      ui.bossPlayer = playerName
       onChange('selection')
       return refresh()
     },

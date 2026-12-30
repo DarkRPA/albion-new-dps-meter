@@ -287,10 +287,10 @@ function compareAbilitiesByAmount(firstAbility, secondAbility) {
   return secondAbility.amount - firstAbility.amount
 }
 
-function evolution(ui, history, deaths) {
-  if (!history) return emptyResource(key('history', ui.player), 'Historial de DPS no disponible.')
+function evolution(playerName, resource, history, deaths) {
+  if (!history) return emptyResource(resource, 'Historial de DPS no disponible.')
   if (!history.points.length) return '<p class="skills-empty">Aún no hay muestras de DPS.</p>'
-  return `<div class="evolution" role="group" aria-label="Evolución de ${esc(ui.player)}"><div class="evolution-plot"><svg class="dps-line" role="img" aria-label="Gráfico de barras del DPS promedio"></svg><div class="y-labels" aria-hidden="true"></div><div class="graph-targets"></div></div><div class="evolution-axis"></div></div><div class="chart-legend"><span><i class="legend-gold"></i>DPS promedio</span><span class="red">${icon('skull')}Muerte${deaths ? '' : ' · sin datos'}</span><span class="muted">Tiempo de sesión</span></div>`
+  return `<div class="evolution" role="group" aria-label="Evolución de ${esc(playerName)}"><div class="evolution-plot"><svg class="dps-line" role="img" aria-label="Gráfico de barras del DPS promedio"></svg><div class="y-labels" aria-hidden="true"></div><div class="graph-targets"></div></div><div class="evolution-axis"></div></div><div class="chart-legend"><span><i class="legend-gold"></i>DPS promedio</span><span class="red">${icon('skull')}Muerte${deaths ? '' : ' · sin datos'}</span><span class="muted">Tiempo desde el comienzo</span></div>`
 }
 
 function breakdown(ui) {
@@ -298,24 +298,67 @@ function breakdown(ui) {
   const history = valueFor('history', ui.player)
   const deaths = valueFor('deaths', ui.player)
   const skills = valueFor('abilities', ui.player)
-  return `<div class="session-strip"><h3>Evolución · ${esc(ui.player)}</h3><span>DPS promedio</span></div>${evolution(ui, history, deaths)}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(ui.player)}</span><h3>${metric === 'healing' ? 'Curación' : 'Daño'} por habilidad <span class="muted small">· Sesión completa</span></h3></div></div>${abilityTable(skills, key('abilities', ui.player))}<p class="skills-note">Impactos corresponde a los ticks de ${metric === 'healing' ? 'curación' : 'daño'} registrados por el back-end.</p></section>`
+  const isBossActive = data.read('bossMode')
+  return playerDetail({
+    playerName: ui.player,
+    scope: isBossActive ? 'Boss activo' : 'Sesión, sin contar los bosses',
+    evolutionHtml: evolution(ui.player, key('history', ui.player), history, deaths),
+    abilitiesHtml: abilityTable(skills, key('abilities', ui.player))
+  })
+}
+
+// Gráfica y habilidades de un jugador, en la sesión o en un boss terminado.
+function playerDetail({ playerName, scope, evolutionHtml, abilitiesHtml }) {
+  const metricName = metric === 'healing' ? 'Curación' : 'Daño'
+  return `<div class="session-strip"><h3>Evolución · ${esc(playerName)}</h3><span>DPS promedio</span></div>${evolutionHtml}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(playerName)}</span><h3>${metricName} por habilidad <span class="muted small">· ${esc(scope)}</span></h3></div></div>${abilitiesHtml}<p class="skills-note">Impactos corresponde a los ticks de ${metricName.toLowerCase()} registrados por el back-end.</p></section>`
+}
+
+// Datos del jugador cuyo detalle está en pantalla: el de la sesión o el de un boss terminado.
+function visibleDetail() {
+  const ui = data.getView()
+  if (ui.section === 'Bosses') return visibleBossDetail(ui)
+  if (ui.section !== 'Combate' || !ui.advanced || !ui.player) return undefined
+  return {
+    container: node('player-breakdown'),
+    playerName: ui.player,
+    history: valueFor('history', ui.player),
+    deaths: valueFor('deaths', ui.player) || [],
+    // El contador y el eje comparten exclusivamente el reloj recibido de main.
+    endMs: data.read('time')
+  }
+}
+
+function visibleBossDetail(ui) {
+  const boss = findBoss(ui.bossId)
+  const detail = data.read(data.bossDetailKey(ui.bossId, ui.bossPlayer))
+  if (!boss || !detail) return undefined
+  return {
+    container: node('boss-history'),
+    playerName: ui.bossPlayer,
+    history: detail.history,
+    deaths: detail.deaths,
+    endMs: boss.durationMs
+  }
+}
+
+function findBoss(bossId) {
+  for (const boss of data.read('bossHistory') ?? []) {
+    if (boss.id === bossId) return boss
+  }
+  return undefined
 }
 
 // Traducir muestras a coordenadas SVG. Las divisiones calculan posiciones y tamaños
 // de barras; no recalculan DPS ni tiempo de juego. elapsedMs y averageDps vienen de main.
 function drawGraph() {
-  const ui = data.getView()
-  const plot = root.querySelector('.evolution-plot')
-  if (!plot || !ui.player || !ui.advanced) return
-  const history = valueFor('history', ui.player)
-  if (!history?.points.length) return
-  const deaths = valueFor('deaths', ui.player) || []
+  const detail = visibleDetail()
+  const plot = detail?.container.querySelector('.evolution-plot')
+  if (!plot || !detail.history?.points.length) return
+  const { playerName, history, deaths, endMs } = detail
   // Solo geometría de presentación: cada barra representa una muestra de main.
   const width = plot.clientWidth,
     height = 150
   if (!width) return
-  // El contador y el eje comparten exclusivamente el reloj recibido de main.
-  const endMs = data.read('time')
   const svg = plot.querySelector('svg')
   if (!finite(endMs) || endMs < 0) {
     writeHtml(svg, '')
@@ -337,7 +380,7 @@ function drawGraph() {
   for (const fraction of [0, 0.5, 1]) {
     grid += `<line x1="0" x2="${width}" y1="${height * fraction}" y2="${height * fraction}" class="evolution-grid"/>`
   }
-  writeHtml(svg, `<title>DPS promedio por muestra de ${esc(ui.player)}</title>${grid}${bars}`)
+  writeHtml(svg, `<title>DPS promedio por muestra de ${esc(playerName)}</title>${grid}${bars}`)
 
   const yLabels = `<span style="top:28px">${fmt(ceiling)}</span><span style="top:${28 + height / 2}px">${fmt(ceiling / 2)}</span><span style="top:${28 + height}px">${fmt(0)}</span>`
   writeHtml(plot.querySelector('.y-labels'), yLabels)
@@ -442,18 +485,15 @@ function render() {
     if (ui.advanced) {
       put('player-inspector', inspector(ui))
       put('player-breakdown', breakdown(ui))
-      graphObserver?.disconnect()
-      drawGraph()
-      const plot = root.querySelector('.evolution-plot')
-      if (plot) {
-        graphObserver = new ResizeObserver(drawGraph)
-        graphObserver.observe(plot)
-      }
     }
+    put('boss-aside', bossAside())
   }
+  showGraph()
   const boss = data.read('bossMode') ?? legacyBossRequested
+  const bossName = data.read('bossName')
   const paused = data.read('paused')
   node('boss-banner').hidden = !boss
+  node('boss-banner').textContent = `${bossName ? `Boss: ${bossName}` : 'Modo Boss activo'} · Se guarda aparte de la sesión`
   root.querySelector('[data-action="boss"]').setAttribute('aria-pressed', boss)
   root.querySelector('[data-action="reset"]').disabled = boss
   root.querySelector('[data-action="pause"]').disabled = boss || typeof paused !== 'boolean'
@@ -474,9 +514,25 @@ function render() {
   scrollPanel.scrollTop = scroll
 }
 
+function showGraph() {
+  graphObserver?.disconnect()
+  drawGraph()
+  const plot = visibleDetail()?.container.querySelector('.evolution-plot')
+  if (!plot) return
+  graphObserver = new ResizeObserver(drawGraph)
+  graphObserver.observe(plot)
+}
+
+// Recuerda, bajo la tabla de la sesión, el daño que no está sumado en ella.
+function bossAside() {
+  const summary = data.read('bossSummary')
+  if (!summary?.count || data.read('bossMode')) return ''
+  return `<button class="tool boss-aside" data-action="open-bosses">${icon('skull')}Bosses aparte: ${exact(summary.count)} · ${fmt(summary.damage)} de daño</button>`
+}
+
 // Atributo que permite volver a encontrar un botón después de redibujarlo.
 function focusableAttribute(element) {
-  for (const attribute of ['data-player', 'data-death', 'data-action']) {
+  for (const attribute of ['data-player', 'data-boss-player', 'data-boss', 'data-death', 'data-action']) {
     if (element.hasAttribute(attribute)) return attribute
   }
   return undefined
@@ -495,7 +551,7 @@ function renderBossHistory() {
   const bosses = data.read('bossHistory') ?? []
   root.querySelector('[data-action="export-bosses"]').disabled = !bosses.length
   if (!bosses.length) {
-    put('boss-history', '<p class="skills-empty">Todavía no hay bosses. Activa el Modo Boss al empezar el combate y desactívalo al terminar.</p>')
+    put('boss-history', '<p class="skills-empty">Todavía no hay bosses. Se guardan solos cuando la party pelea con uno. Para otras criaturas, usa el botón Modo Boss.</p>')
     return
   }
 
@@ -506,13 +562,54 @@ function renderBossHistory() {
   put('boss-history', html)
 }
 
-function bossSummary({ id, finishedAt, durationMs, players }) {
+const bossResultLabels = {
+  defeated: '<span class="green">Derrotado</span> · ',
+  unfinished: '<span class="red">Sin derrotar</span> · ',
+  unknown: ''
+}
+
+function bossTitle({ id, name }) {
+  return name ? `${id}. ${name}` : `Boss ${id}`
+}
+
+function bossSummary(boss) {
+  const ui = data.getView()
+  const isOpen = ui.bossId === boss.id
   let rows = ''
-  for (const { name, damage, dps, healing, hps, deaths } of players) {
-    rows += `<tr><td>${esc(name)}</td><td class="gold">${fmt(damage)}</td><td>${fmt(dps)}/s</td><td class="green">${fmt(healingMagnitude(healing))}</td><td>${fmt(healingMagnitude(hps))}/s</td><td><span class="red">${exact(deaths)}</span></td></tr>`
+  for (const player of boss.players) {
+    rows += bossPlayerRow(player, isOpen, ui.bossPlayer)
   }
-  const finishTime = new Date(finishedAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
-  return `<section class="boss-record"><div class="heading"><h3>Boss ${id}</h3><span class="muted small">${finishTime} · Duración ${clock(durationMs)}</span></div><div class="table-scroll"><table aria-label="Resumen del boss ${id}"><thead><tr><th>JUGADOR</th><th>DAÑO</th><th>DPS</th><th>CURACIÓN</th><th>HPS</th><th>MUERTES</th></tr></thead><tbody>${rows}</tbody></table></div></section>`
+  const title = esc(bossTitle(boss))
+  const finishTime = new Date(boss.finishedAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
+  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-boss="${boss.id}" aria-expanded="${isOpen}">${title}</button></h3><span class="muted small">${bossResultLabels[boss.result]}${finishTime} · Duración ${clock(boss.durationMs)}</span></div><div class="table-scroll"><table aria-label="Resumen de ${title}"><thead><tr><th>JUGADOR</th><th>DAÑO</th><th>AL BOSS</th><th>DPS</th><th>CURACIÓN</th><th>HPS</th><th>MUERTES</th></tr></thead><tbody>${rows}</tbody></table></div>${isOpen ? bossBreakdown(ui) : ''}</section>`
+}
+
+function bossPlayerRow({ name, damage, bossDamage, dps, healing, hps, deaths }, isOpen, selectedPlayer) {
+  const isSelected = isOpen && name === selectedPlayer
+  const nameHtml = isOpen
+    ? `<button data-boss-player="${esc(name)}" aria-pressed="${isSelected}">${esc(name)}</button>`
+    : `<span>${esc(name)}</span>`
+  return `<tr class="${isSelected ? 'selected' : ''}"><td><div class="player-name">${nameHtml}</div></td><td class="gold">${fmt(damage)}</td><td>${fmt(bossDamage)}</td><td>${fmt(dps)}/s</td><td class="green">${fmt(healingMagnitude(healing))}</td><td>${fmt(healingMagnitude(hps))}/s</td><td><span class="red">${exact(deaths)}</span></td></tr>`
+}
+
+function bossBreakdown({ bossId, bossPlayer }) {
+  const resource = data.bossDetailKey(bossId, bossPlayer)
+  const detail = data.read(resource)
+  return `<div class="player-breakdown">${playerDetail({
+    playerName: bossPlayer,
+    scope: 'Solo este boss',
+    evolutionHtml: evolution(bossPlayer, resource, detail?.history, detail?.deaths),
+    abilitiesHtml: abilityTable(detail?.abilities, resource)
+  })}</div>`
+}
+
+// Pulsar el boss abierto lo cierra. Al abrir otro se muestra a quien más daño ha hecho.
+function toggleBoss(bossId) {
+  if (data.getView().bossId === bossId) {
+    data.selectBoss(null, null)
+    return
+  }
+  data.selectBoss(bossId, findBoss(bossId)?.players[0]?.name ?? null)
 }
 
 async function exportBossHistory() {
@@ -587,6 +684,11 @@ async function copyData() {
   }
 }
 
+function showDeath(position) {
+  const death = visibleDetail()?.deaths[position]
+  feedback(death ? `Muerte en ${clock(death.timestamp)}.${death.causanteNombre ? ` Causante: ${death.causanteNombre}.` : ''}` : 'Datos de muerte no disponibles.')
+}
+
 root.addEventListener('click', handleClick)
 
 async function handleClick(event) {
@@ -604,21 +706,31 @@ async function handleClick(event) {
     await openReleasePage()
     return
   }
-  if (!data.getView().mapReady || data.getView().section !== 'Combate') return
+  if (button.dataset.action === 'open-bosses') {
+    data.setSection('Bosses')
+    return
+  }
+  if (button.dataset.boss) {
+    toggleBoss(Number(button.dataset.boss))
+    return
+  }
+  if (button.dataset.bossPlayer) {
+    data.selectBoss(data.getView().bossId, button.dataset.bossPlayer)
+    return
+  }
   if (button.dataset.metric) {
     metric = button.dataset.metric
     markPressedButton('metric', metric)
     scheduleRender()
     return
   }
-  if (button.dataset.player) {
-    data.selectPlayer(button.dataset.player)
+  if (button.hasAttribute('data-death')) {
+    showDeath(Number(button.dataset.death))
     return
   }
-  if (button.hasAttribute('data-death')) {
-    const player = data.getView().player
-    const death = valueFor('deaths', player)?.[Number(button.dataset.death)]
-    feedback(death ? `Muerte en ${clock(death.timestamp)}.${death.causanteNombre ? ` Causante: ${death.causanteNombre}.` : ''}` : 'Datos de muerte no disponibles.')
+  if (!data.getView().mapReady || data.getView().section !== 'Combate') return
+  if (button.dataset.player) {
+    data.selectPlayer(button.dataset.player)
     return
   }
   try {

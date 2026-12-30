@@ -51,6 +51,7 @@ export class GameEventListener {
     source.onEvent(Events.PartyPlayerLeft, onPartyPlayerLeft);
 
     source.onEvent(Events.NewCharacter, onNewCharacter);
+    source.onEvent(Events.NewMob, onNewMob);
     source.onEvent(Events.NewEquipmentItem, onNewEquipmentItem);
     source.onEvent(Events.CharacterEquipmentChanged, onEquipmentChanged);
 
@@ -212,6 +213,17 @@ function onNewCharacter(event: AlbionEvent<typeof Events.NewCharacter>): void {
 }
 
 /**
+ * Gestiona la aparición de una criatura, para poder reconocer a los bosses
+ * @param event El evento recibido desde ao-network
+ */
+function onNewMob(event: AlbionEvent<typeof Events.NewMob>): void {
+  const { objectId, mobIndex, maxHitPoints } = event.properties;
+  if (objectId == undefined || mobIndex == undefined) return;
+
+  SESSION.registerMob(objectId, mobIndex, maxHitPoints);
+}
+
+/**
  * Gestiona la aparición de un objeto de equipamiento, para poder relacionar su ID de mundo con el objeto
  * @param event El evento recibido desde ao-network
  */
@@ -234,10 +246,27 @@ function onEquipmentChanged(event: AlbionEvent<typeof Events.CharacterEquipmentC
  * @param event El evento recibido desde ao-network
  */
 function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
-  const { causerObjectId, healthChange, causingSpellIndex } = event.properties;
+  const { affectedObjectId, causerObjectId, healthChange, newHealthValue, causingSpellIndex } = event.properties;
   if (causerObjectId == undefined || healthChange == undefined) return;
 
-  SESSION.registerHealthChange(causerObjectId, healthChange, causingSpellIndex ?? UNKNOWN_SPELL_ID);
+  SESSION.registerHealthChange({
+    causerWorldId: causerObjectId,
+    victimWorldId: affectedObjectId,
+    amount: healthChange,
+    remainingHealth: readRemainingHealth(healthChange, newHealthValue),
+    spellId: causingSpellIndex ?? UNKNOWN_SPELL_ID,
+  });
+}
+
+/**
+ * Obtiene la vida que le queda a la víctima. Albion omite el valor cuando el golpe la mata
+ * @param healthChange El cambio de vida, negativo si es daño
+ * @param newHealthValue La vida recibida desde ao-network
+ * @returns La vida restante o undefined si no se conoce
+ */
+function readRemainingHealth(healthChange: number, newHealthValue: number | undefined): number | undefined {
+  if (newHealthValue == undefined && healthChange < 0) return 0;
+  return newHealthValue;
 }
 
 /**
@@ -245,11 +274,17 @@ function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
  * @param event El evento recibido desde ao-network
  */
 function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void {
-  const { causerObjectIds, healthChanges, causingSpellIndexes } = event.properties;
+  const { affectedObjectId, causerObjectIds, healthChanges, newHealthValues, causingSpellIndexes } = event.properties;
   if (causerObjectIds == undefined || healthChanges == undefined) return;
 
   for (let i = 0; i < causerObjectIds.length && i < healthChanges.length; i++) {
-    SESSION.registerHealthChange(causerObjectIds[i], healthChanges[i], causingSpellIndexes?.[i] ?? UNKNOWN_SPELL_ID);
+    SESSION.registerHealthChange({
+      causerWorldId: causerObjectIds[i],
+      victimWorldId: affectedObjectId,
+      amount: healthChanges[i],
+      remainingHealth: readRemainingHealth(healthChanges[i], newHealthValues?.[i]),
+      spellId: causingSpellIndexes?.[i] ?? UNKNOWN_SPELL_ID,
+    });
   }
 }
 

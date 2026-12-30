@@ -32,7 +32,7 @@ SEGUNDOS_ANTES_DEL_BOSS = 60
 SEGUNDOS_DESPUES_DEL_BOSS = 30
 SEGUNDOS_GRABACION_MUERTES = 205
 
-# Lo que Albion suma a la posición de cada criatura en sus datos. Debe coincidir con MOB_INDEX_OFFSET, en MobCatalog.ts
+# Lo que Albion suma a la posición de cada criatura en sus datos. Debe coincidir con MOB_INDEX_OFFSET, en Mob.ts
 DESFASE_CRIATURAS = 16
 ATAQUE_BASICO = "Ataque básico"
 ID_ATAQUE_BASICO = -1
@@ -116,9 +116,10 @@ class MazmorraGrabada(Recorrido):
         propiedades = {
             "affectedObjectId": self.id_de(victima),
             "healthChange": round(cambio, 3),
-            "newHealthValue": round(victima.vida, 3),
             "causerObjectId": self.id_de(causante),
         }
+        if victima.vida > 0:    # Albion omite la vida restante en el golpe que mata
+            propiedades["newHealthValue"] = round(victima.vida, 3)
         if origen in self.identificadores.hechizos:
             propiedades["causingSpellIndex"] = self.identificadores.hechizos[origen]
         self.anotar("HealthUpdate", propiedades)

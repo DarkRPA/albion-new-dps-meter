@@ -22,9 +22,20 @@ export class Encounter{
         const knownCombatant:Combatant|undefined = this.combatants.get(key);
         if(knownCombatant != undefined) return knownCombatant;
 
-        const newCombatant:Combatant = new Combatant(player.getName());
+        const newCombatant:Combatant = new Combatant(player.getName(), this.startedAt);
         this.combatants.set(key, newCombatant);
         return newCombatant;
+    }
+
+    /**
+     * @param playerName El nombre del jugador
+     * @returns Lo que ha hecho en este tramo o undefined si no ha participado
+     */
+    public findCombatantByName(playerName:string):Combatant|undefined{
+        for(const combatant of this.combatants.values()){
+            if(combatant.name == playerName) return combatant;
+        }
+        return undefined;
     }
 
     /**

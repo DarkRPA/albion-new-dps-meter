@@ -6,6 +6,7 @@ import type { CombatDataArea, CombatDataChanged } from "../../../preload/combat.
 export class ChangeController{
     private changedAreas:Set<CombatDataArea> = new Set();
     private changedPlayerNames:Set<string> = new Set();
+    private areAllPlayersChanged:boolean = false;
 
     /**
      * Anota un cambio en los datos de la sesión
@@ -28,6 +29,14 @@ export class ChangeController{
     }
 
     /**
+     * Anota que ha empezado o terminado un boss. Los datos visibles de todos los jugadores pasan a ser los del otro tramo
+     */
+    public registerEncounterChange():void{
+        this.areAllPlayersChanged = true;
+        this.registerSessionChange("damage", "history", "abilities", "deaths", "controls", "bossHistory");
+    }
+
+    /**
      * Devuelve los cambios anotados y los olvida
      * @returns Los cambios o undefined si no hay ninguno
      */
@@ -36,8 +45,9 @@ export class ChangeController{
 
         const changes:CombatDataChanged = {
             areas: [...this.changedAreas],
-            playerNames: [...this.changedPlayerNames],
+            playerNames: this.areAllPlayersChanged ? undefined : [...this.changedPlayerNames],
         };
+        this.areAllPlayersChanged = false;
         this.changedAreas.clear();
         this.changedPlayerNames.clear();
         return changes;

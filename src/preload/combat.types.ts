@@ -54,20 +54,39 @@ export interface PlayerDpsHistory {
 /** Totales de un jugador durante un boss. La curación conserva su signo negativo. */
 export interface BossPlayer {
   name: string;
+  /** Todo el daño del combate, incluido el de los acompañantes del boss. */
   damage: number;
+  /** Solo el daño al boss. */
+  bossDamage: number;
   dps: number;
   healing: number;
   hps: number;
   deaths: number;
 }
+/** "unknown" si no se ha reconocido ningún boss, por ejemplo al usar el botón con otra criatura. */
+export type BossResult = "defeated" | "unfinished" | "unknown";
 /** Resumen de un boss terminado. */
 export interface BossRecord {
   id: number;
+  /** Ausente si no se ha reconocido ningún boss. */
+  name: string | undefined;
+  result: BossResult;
   /** Fecha en la que terminó, en milisegundos desde 1970. */
   finishedAt: number;
   durationMs: number;
   /** Ordenados de mayor a menor daño. */
   players: BossPlayer[];
+}
+/** Lo que no está sumado en los totales de la sesión. */
+export interface BossSummary {
+  count: number;
+  damage: number;
+}
+/** Detalle de un jugador en un boss terminado. Los tiempos se cuentan desde el comienzo del boss. */
+export interface BossPlayerDetail {
+  deaths: PlayerDeaths;
+  history: PlayerDpsHistory;
+  abilities: PlayerAbilities;
 }
 export interface UpdateStatus {
   currentVersion: string;

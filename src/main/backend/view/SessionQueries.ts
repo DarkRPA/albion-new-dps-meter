@@ -1,5 +1,6 @@
-import type { BossRecord, PlayerAbilities, PlayerDeath, PlayerDpsHistory, PlayerSummary } from "../../../preload/combat.types";
+import type { BossPlayerDetail, BossRecord, BossSummary, PlayerAbilities, PlayerDeath, PlayerDpsHistory, PlayerSummary } from "../../../preload/combat.types";
 import type { IpcMainInvokeEvent } from "electron";
+import { BossEncounter } from "../models/combat/BossEncounter";
 import { Combatant } from "../models/combat/Combatant";
 import { Muerte } from "../models/damage/Muerte";
 import { Player } from "../models/entities/Player";
@@ -8,6 +9,11 @@ import { ProgramTime } from "../models/ProgramTime";
 import { SESSION } from "../session";
 
 /* Consultas de la interfaz sobre la sesión. Ninguna modifica nada */
+
+/** Los tiempos de la sesión se cuentan desde su comienzo */
+const SESSION_START = 0;
+
+type DpsPoints = PlayerDpsHistory["points"];
 
 export function getFame():number{
   return SESSION.statistics.totalFame;
@@ -33,12 +39,39 @@ export function isBossMode():boolean{
   return SESSION.encounters.isBossActive();
 }
 
+export function getActiveBossName():string|undefined{
+  return SESSION.encounters.getActiveBossName();
+}
+
 export function isMapLoaded():boolean{
   return ProgramTime.getInstance().programStarted;
 }
 
 export function getBossHistory():Array<BossRecord>{
   return SESSION.encounters.getBossRecords();
+}
+
+export function getBossSummary():BossSummary{
+  return SESSION.encounters.getBossSummary();
+}
+
+/**
+ * Obtiene el detalle de un jugador en un boss terminado
+ * @param _event El evento de Electron
+ * @param bossId El ID del boss
+ * @param playerName El nombre del jugador
+ * @returns El detalle, con los tiempos contados desde el comienzo del boss, o undefined si no participó
+ */
+export function getBossPlayerDetail(_event:IpcMainInvokeEvent, bossId:number, playerName:string):BossPlayerDetail|undefined{
+  const boss:BossEncounter|undefined = SESSION.encounters.findFinishedBoss(bossId);
+  const combatant:Combatant|undefined = boss?.findCombatantByName(playerName);
+  if(boss == undefined || combatant == undefined) return undefined;
+
+  return {
+    deaths: describeDeaths(combatant.deaths, boss.startedAt),
+    history: describeDpsHistory(combatant.getDpsByInterval(), boss.startedAt),
+    abilities: combatant.getAbilities(),
+  };
 }
 
 /**
@@ -94,19 +127,23 @@ export function getPlayerSummary(_event:IpcMainInvokeEvent, name:string):PlayerS
 export function getPlayerDeaths(_event:IpcMainInvokeEvent, name:string):Array<PlayerDeath>|undefined{
   const player:Player|undefined = findPlayer(name);
   if(player == undefined) return undefined;
-  return describeDeaths(SESSION.encounters.getSessionDeaths(player));
+  return describeDeaths(SESSION.encounters.getSessionDeaths(player), SESSION_START);
 }
 
-function describeDeaths(deaths:Array<Muerte>):Array<PlayerDeath>{
+/**
+ * @param deaths Las muertes de un jugador
+ * @param startedAt El momento de la sesión desde el que se cuenta el tiempo, en milisegundos
+ */
+function describeDeaths(deaths:Array<Muerte>, startedAt:number):Array<PlayerDeath>{
   const descriptions:Array<PlayerDeath> = [];
   for(const death of deaths){
-    descriptions.push({ timestamp: death.momento, causanteId: death.causante, causanteNombre: death.nombre });
+    descriptions.push({ timestamp: death.momento - startedAt, causanteId: death.causante, causanteNombre: death.nombre });
   }
   return descriptions;
 }
 
 /**
- * Obtiene el DPS promedio de cada pull de un jugador de la party
+ * Obtiene la evolución del DPS de un jugador de la party: por intervalos si hay un boss activo y por pulls en la sesión
  * @param _event El evento de Electron
  * @param name El nombre del jugador
  * @returns El historial completo o undefined si el jugador no está en la party
@@ -115,12 +152,21 @@ export function getPlayerDpsHistory(_event:IpcMainInvokeEvent, name:string):Play
   const player:Player|undefined = findPlayer(name);
   if(player == undefined) return undefined;
 
-  const points:PlayerDpsHistory["points"] = [];
-  for(const pull of SESSION.encounters.getVisibleCombatant(player).pulls.getPulls()){
-    points.push({ elapsedMs: pull.startedAt, averageDps: pull.getDps() });
-  }
+  const combatant:Combatant = SESSION.encounters.getVisibleCombatant(player);
+  const points:DpsPoints = SESSION.encounters.isBossActive() ? combatant.getDpsByInterval() : combatant.getDpsByPull();
+  return describeDpsHistory(points, SESSION_START);
+}
 
-  return { cursor: "cursor_1", replace: true, points };
+/**
+ * @param points Los puntos de la gráfica, en momentos de la sesión
+ * @param startedAt El momento de la sesión desde el que se cuenta el tiempo, en milisegundos
+ */
+function describeDpsHistory(points:DpsPoints, startedAt:number):PlayerDpsHistory{
+  const relativePoints:DpsPoints = [];
+  for(const point of points){
+    relativePoints.push({ elapsedMs: point.elapsedMs - startedAt, averageDps: point.averageDps });
+  }
+  return { cursor: "cursor_1", replace: true, points: relativePoints };
 }
 
 /**

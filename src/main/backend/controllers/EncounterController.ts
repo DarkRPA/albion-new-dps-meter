@@ -1,9 +1,11 @@
-import type { BossRecord } from "../../../preload/combat.types";
-import { BossEncounter } from "../models/combat/BossEncounter";
+import type { BossRecord, BossSummary } from "../../../preload/combat.types";
+import { ChangeController } from "./ChangeController";
+import { BossEncounter, BossTrigger } from "../models/combat/BossEncounter";
 import { Combatant } from "../models/combat/Combatant";
 import { Encounter } from "../models/combat/Encounter";
 import { Muerte } from "../models/damage/Muerte";
 import { Spell } from "../models/damage/Spell";
+import { Mob } from "../models/entities/Mob";
 import { Player } from "../models/entities/Player";
 
 /**
@@ -11,6 +13,12 @@ import { Player } from "../models/entities/Player";
  * lleguen en este margen se consideran la misma muerte
  */
 const DEATH_GROUPING_TIME_MS = 10000;
+
+/**
+ * Tiempo sin golpes entre la party y el boss que se considera un abandono. Un combate puede tener pausas largas, por ejemplo
+ * mientras el boss es invulnerable: en la mazmorra simulada llegan a 45 s
+ */
+const BOSS_INACTIVITY_MS = 60000;
 
 /**
  * Clase encargada de decidir en qué tramo se guarda cada golpe. El daño de un boss se guarda aparte y no suma en la sesión
@@ -22,14 +30,20 @@ export class EncounterController{
     private lastBossId:number = 0;
 
     /**
+     * @param changes Donde se anotan los comienzos y finales de los bosses, para avisar a la interfaz
+     */
+    public constructor(private readonly changes:ChangeController){}
+
+    /**
      * Suma un golpe en el boss activo o, si no hay ninguno, en la sesión
      * @param player El causante
      * @param amount El daño, o la curación con signo negativo
      * @param spell El hechizo utilizado
      * @param timestamp El momento de la sesión, en milisegundos
+     * @param isAgainstBoss Si la víctima es un boss
      */
-    public registerHit(player:Player, amount:number, spell:Spell, timestamp:number):void{
-        this.getVisibleCombatant(player).addHit(amount, spell, timestamp);
+    public registerHit(player:Player, amount:number, spell:Spell, timestamp:number, isAgainstBoss:boolean):void{
+        this.getVisibleCombatant(player).addHit(amount, spell, timestamp, isAgainstBoss);
     }
 
     /**
@@ -64,28 +78,115 @@ export class EncounterController{
     }
 
     /**
-     * Empieza a guardar aparte los golpes. No hace nada si ya había un boss activo
-     * @param timestamp El momento de la sesión, en milisegundos
+     * @returns El nombre del boss activo o undefined si no hay ninguno o no se ha reconocido
      */
-    public startBoss(timestamp:number):void{
-        if(this.activeBoss != undefined) return;
-        this.activeBoss = new BossEncounter(this.lastBossId + 1, timestamp);
+    public getActiveBossName():string|undefined{
+        return this.activeBoss?.getName();
     }
 
     /**
-     * Termina el boss activo y lo guarda en el historial, salvo que nadie haya hecho nada
+     * Empieza a guardar aparte los golpes porque lo pide el usuario. No hace nada si ya había un boss activo
+     * @param timestamp El momento de la sesión, en milisegundos
+     */
+    public startBoss(timestamp:number):void{
+        if(this.activeBoss == undefined) this.openBoss(timestamp, BossTrigger.MANUAL);
+    }
+
+    /**
+     * Termina el boss activo porque lo pide el usuario. Si alguno sigue vivo, sus próximos golpes ya no empiezan otro
      * @param timestamp El momento de la sesión, en milisegundos
      */
     public finishBoss(timestamp:number):void{
-        const finishedBoss:BossEncounter|undefined = this.activeBoss;
-        if(finishedBoss == undefined) return;
+        if(this.activeBoss == undefined) return;
+        for(const aliveBoss of this.activeBoss.getAliveBosses()){
+            aliveBoss.stopTracking();
+        }
+        this.closeBoss(this.activeBoss, timestamp);
+    }
 
+    /**
+     * Anota un golpe entre un boss y un miembro de la party. Si no había ningún boss activo, empieza uno
+     * @param boss El boss
+     * @param timestamp El momento de la sesión, en milisegundos
+     */
+    public registerBossContact(boss:Mob, timestamp:number):void{
+        const activeBoss:BossEncounter = this.activeBoss ?? this.openBoss(timestamp, BossTrigger.AUTOMATIC);
+        activeBoss.registerContact(boss, timestamp);
+    }
+
+    /**
+     * Anota la muerte de un boss. Cuando han caído todos, el combate termina, salvo que lo haya empezado el usuario
+     * @param boss El boss
+     * @param timestamp El momento de la sesión, en milisegundos
+     */
+    public registerBossDefeat(boss:Mob, timestamp:number):void{
+        boss.stopTracking();
+        this.activeBoss?.registerDefeat(boss);
+        if(this.isActiveBossAutomatic() && this.activeBoss?.isDefeated()) this.closeBoss(this.activeBoss, timestamp);
+    }
+
+    /**
+     * Da por abandonado el boss activo, salvo que lo haya empezado el usuario. Termina en su último golpe
+     */
+    public abandonBoss():void{
+        if(this.activeBoss != undefined && this.isActiveBossAutomatic()){
+            this.closeBoss(this.activeBoss, this.activeBoss.getLastContact());
+        }
+    }
+
+    /**
+     * Da por abandonado el boss activo si hace demasiado tiempo que nadie pelea con él
+     * @param timestamp El momento actual de la sesión, en milisegundos
+     */
+    public abandonInactiveBoss(timestamp:number):void{
+        if(this.activeBoss == undefined) return;
+        if(timestamp - this.activeBoss.getLastContact() > BOSS_INACTIVITY_MS) this.abandonBoss();
+    }
+
+    private isActiveBossAutomatic():boolean{
+        return this.activeBoss?.trigger == BossTrigger.AUTOMATIC;
+    }
+
+    private openBoss(timestamp:number, trigger:BossTrigger):BossEncounter{
+        const newBoss:BossEncounter = new BossEncounter(this.lastBossId + 1, timestamp, trigger);
+        this.activeBoss = newBoss;
+        this.changes.registerEncounterChange();
+        return newBoss;
+    }
+
+    /** Guarda el boss en el historial, salvo que nadie de la party haya hecho nada */
+    private closeBoss(finishedBoss:BossEncounter, timestamp:number):void{
         this.activeBoss = undefined;
+        this.changes.registerEncounterChange();
         if(finishedBoss.getActiveCombatants().length == 0) return;
 
         finishedBoss.finish(timestamp);
         this.lastBossId = finishedBoss.id;
         this.finishedBosses.unshift(finishedBoss);
+    }
+
+    /**
+     * @param bossId El ID de un boss terminado
+     * @returns El boss o undefined si no está en el historial
+     */
+    public findFinishedBoss(bossId:number):BossEncounter|undefined{
+        for(const boss of this.finishedBosses){
+            if(boss.id == bossId) return boss;
+        }
+        return undefined;
+    }
+
+    /**
+     * @returns Cuántos bosses hay en el historial y el daño de la party en todos ellos
+     */
+    public getBossSummary():BossSummary{
+        const summary:BossSummary = { count: this.finishedBosses.length, damage: 0 };
+        for(const boss of this.finishedBosses){
+            for(const combatant of boss.getActiveCombatants()){
+                summary.damage += combatant.getTotalDamage();
+            }
+        }
+        return summary;
     }
 
     /**

@@ -1,6 +1,7 @@
-import type { PlayerAbilities, PlayerAbility } from "../../../../preload/combat.types";
+import type { PlayerAbilities, PlayerAbility, PlayerDpsHistory } from "../../../../preload/combat.types";
 import { Muerte } from "../damage/Muerte";
 import { Spell } from "../damage/Spell";
+import { DamageTimeline } from "./DamageTimeline";
 import { PullList } from "./PullList";
 
 /**
@@ -9,21 +10,30 @@ import { PullList } from "./PullList";
  * La curación se representa con signo negativo, igual que en el resto de main
  */
 export class Combatant{
+    private readonly timeline:DamageTimeline;
     public readonly pulls:PullList = new PullList();
     public readonly deaths:Array<Muerte> = [];
     private readonly abilities:Map<string, PlayerAbility> = new Map();
     private totalDamage:number = 0;
     private totalHealing:number = 0;
+    private bossDamage:number = 0;
 
-    public constructor(public readonly name:string){}
+    /**
+     * @param name El nombre del jugador
+     * @param encounterStartedAt El momento de la sesión en el que empieza el tramo, en milisegundos
+     */
+    public constructor(public readonly name:string, encounterStartedAt:number){
+        this.timeline = new DamageTimeline(encounterStartedAt);
+    }
 
     /**
      * Suma un golpe o una curación
      * @param amount El daño, o la curación con signo negativo
      * @param spell El hechizo utilizado
      * @param timestamp El momento de la sesión, en milisegundos
+     * @param isAgainstBoss Si la víctima es un boss
      */
-    public addHit(amount:number, spell:Spell, timestamp:number):void{
+    public addHit(amount:number, spell:Spell, timestamp:number, isAgainstBoss:boolean):void{
         const isHealing:boolean = amount < 0;
         const ability:PlayerAbility = this.getAbility(spell);
 
@@ -33,10 +43,12 @@ export class Combatant{
             ability.healingTicks++;
         }else{
             this.totalDamage += amount;
+            if(isAgainstBoss) this.bossDamage += amount;
             ability.damage += amount;
             ability.ticks++;
         }
         this.pulls.addHit(isHealing ? 0 : amount, timestamp);
+        this.timeline.addHit(isHealing ? 0 : amount, timestamp);
     }
 
     /**
@@ -48,6 +60,13 @@ export class Combatant{
 
     public getTotalDamage():number{
         return this.totalDamage;
+    }
+
+    /**
+     * @returns El daño a los bosses, sin contar el que se ha hecho a sus acompañantes
+     */
+    public getBossDamage():number{
+        return this.bossDamage;
     }
 
     public getTotalHealing():number{
@@ -66,6 +85,24 @@ export class Combatant{
      */
     public getHps():number{
         return this.divideByActiveTime(this.totalHealing);
+    }
+
+    /**
+     * @returns El DPS de cada pull, adecuado para un tramo con descansos como la sesión
+     */
+    public getDpsByPull():PlayerDpsHistory["points"]{
+        const points:PlayerDpsHistory["points"] = [];
+        for(const pull of this.pulls.getPulls()){
+            points.push({ elapsedMs: pull.startedAt, averageDps: pull.getDps() });
+        }
+        return points;
+    }
+
+    /**
+     * @returns El DPS por intervalos, adecuado para un combate seguido como el de un boss
+     */
+    public getDpsByInterval():PlayerDpsHistory["points"]{
+        return this.timeline.getPoints();
     }
 
     /**
