@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import { Clonable } from "../Clonable";
 import { Inventory } from "../inventory/Inventory";
 import { Entity } from "./Entity";
 import { Guid } from "./Guid";
@@ -8,7 +7,7 @@ import { Guid } from "./Guid";
  * Clase RawPlayer, es una abstracción de un jugador que no nos interesa en el contexto del programa
  * pero que almacenamos por si en el futuro entra en la party tener su información
  */
-export class RawPlayer extends Entity implements Clonable<RawPlayer>{
+export class RawPlayer extends Entity{
     protected name:string = "";
     protected guid:Guid = Guid.PLACEHOLDER_GUID;
     //TODO: Pilares para la incorporación de un lootlogger
@@ -19,13 +18,6 @@ export class RawPlayer extends Entity implements Clonable<RawPlayer>{
         super(worldId, map);
         this.name = name;
         this.guid = guid;
-    }
-    clone(): RawPlayer {
-        const p = new RawPlayer(this.worldId, this.map, this.name, this.guid);
-
-        p.inventory = this.inventory.clone();
-
-        return p;
     }
 
     getName(){

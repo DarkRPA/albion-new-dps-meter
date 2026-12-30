@@ -1,9 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  PARTY_CONTROLLER,
-  SNAPSHOT_CONTROLLER,
-  STATISTIC_CONTROLLER
-} from '../src/main/backend/controllers/MainController'
 import { ProgramTime } from '../src/main/backend/models/ProgramTime'
 import { Events } from './apoyo/snifferSimulado'
 import {
@@ -121,37 +116,12 @@ describe('Modo Boss', function () {
     expect(getLocalDamage()).toBe(700)
   })
 
-  it('no guarda snapshots que ya no se pueden utilizar', function () {
-    sendToChannel('boss-mode', true)
-    sendToChannel('boss-mode', false)
-
-    expect(SNAPSHOT_CONTROLLER.getLastNormalTypedSnapshot()).toBeNull()
-  })
-
   it('conserva las muertes al salir', function () {
     sendToChannel('boss-mode', true)
     killLocalPlayer()
     sendToChannel('boss-mode', false)
 
     expect(countLocalDeaths()).toBe(1)
-  })
-})
-
-describe('Clonado profundo', function () {
-  it('copia las muertes y la credifama', function () {
-    killLocalPlayer()
-    emitEvent(Events.UpdateReSpecPoints, { gainedReSpecPoints: 50 })
-
-    expect(PARTY_CONTROLLER.clone().localPlayer!.muertes).toHaveLength(1)
-    expect(STATISTIC_CONTROLLER.clone().totalCrediFame).toBe(50)
-  })
-
-  it('mantiene el shard activo dentro de la lista de shards', function () {
-    dealDamage(LOCAL_PLAYER.worldId, 500)
-
-    const clonedPlayer = PARTY_CONTROLLER.localPlayer!.clone()
-    expect(clonedPlayer.activeShard).not.toBeNull()
-    expect(clonedPlayer.shardList).toContain(clonedPlayer.activeShard)
   })
 })
 

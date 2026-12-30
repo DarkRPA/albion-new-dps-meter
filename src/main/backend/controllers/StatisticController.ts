@@ -1,4 +1,3 @@
-import { Clonable } from "../models/Clonable";
 import { ProgramTime } from "../models/ProgramTime";
 const PROGRAM_TIME = ProgramTime.getInstance();
 const MILLISECONDS_PER_HOUR = 3600000;
@@ -7,20 +6,11 @@ const MILLISECONDS_PER_HOUR = 3600000;
  * Controlador de las estadisticas, es el componente encargado de registrar y manejar las estadisticas de los players
  * actualmente solo la fama.
  */
-export class StatisticController implements Clonable<StatisticController>{
+export class StatisticController{
 
 
     totalFame:number = 0;
     totalCrediFame:number = 0;
-
-    clone(): StatisticController {
-      const copy:StatisticController = new StatisticController();
-
-      copy.totalFame = this.totalFame;
-      copy.totalCrediFame = this.totalCrediFame;
-
-      return copy;
-    }
 
     /**
      * Pone a cero todas las estadisticas

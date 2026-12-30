@@ -1,12 +1,7 @@
 import { vi } from 'vitest'
-import {
-  ENTITY_CONTROLLER,
-  NetworkListener,
-  PARTY_CONTROLLER,
-  SNAPSHOT_CONTROLLER,
-  STATISTIC_CONTROLLER
-} from '../../src/main/backend/controllers/MainController'
+import { GameEventListener } from '../../src/main/backend/capture/GameEventListener'
 import { ProgramTime } from '../../src/main/backend/models/ProgramTime'
+import { SESSION } from '../../src/main/backend/session'
 import { ViewController } from '../../src/main/backend/view/ViewController'
 import {
   registeredHandlers,
@@ -57,15 +52,13 @@ export function startApplication(): void {
 
   eventListeners.clear()
   ViewController.getInstance()
-  new NetworkListener().init()
+  new GameEventListener().start()
 
-  SNAPSHOT_CONTROLLER.finishBossMode()
-  SNAPSHOT_CONTROLLER.bossHistory.clear()
-  PARTY_CONTROLLER.localPlayer = undefined
-  PARTY_CONTROLLER.localPlayerLeftParty()
-  ENTITY_CONTROLLER.reset()
-  STATISTIC_CONTROLLER.totalFame = 0
-  STATISTIC_CONTROLLER.totalCrediFame = 0
+  SESSION.restart()
+  SESSION.encounters.clearBossHistory()
+  SESSION.party.localPlayer = undefined
+  SESSION.party.localPlayerLeftParty()
+  SESSION.entities.reset()
 
   const programTime: ProgramTime = ProgramTime.getInstance()
   programTime.programStarted = false

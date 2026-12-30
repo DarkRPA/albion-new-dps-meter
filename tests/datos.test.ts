@@ -57,14 +57,12 @@ describe('Reutilización de datos', function () {
     const spell: Spell = Spell.getSpellFromID(FIRST_SPELL_ID)
 
     expect(Spell.getSpellFromID(FIRST_SPELL_ID)).toBe(spell)
-    expect(spell.clone()).toBe(spell)
   })
 
   it('devuelve el mismo objeto para el mismo ID', function () {
     const item: Item = Item.getItem(AXE_ITEM_ID)
 
     expect(Item.getItem(AXE_ITEM_ID)).toBe(item)
-    expect(item.clone()).toBe(item)
   })
 })
 

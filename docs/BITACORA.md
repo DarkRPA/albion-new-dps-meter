@@ -6,7 +6,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 - Rama de trabajo: `registro-combate`, creada desde `arreglos-revision`, que a su vez sale de `main`. Sin push ni pull request.
 - **En curso: bosses automáticos, daño recibido y rediseño del registro de combate.** El diseño aprobado está en
-  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hecho: bloque 0 (grabaciones).
+  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hechos: bloque 0 (grabaciones) y bloque 1
+  (tramos en lugar de snapshots).
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   mensajes inyectados en el sniffer. **Falta probarla dentro de Albion.**
@@ -17,7 +18,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 |---|---|
 | Prueba en el juego | Cambio de mapa con party, mists o dragón, modo Boss, reinicio, doble clic en pausa y tabla de habilidades en ambas métricas |
 | M1, fama en avalonianas | Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
-| M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `GLOBAL_PULL_TIME` |
+| M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
 | Versión | `package.json` dice 4.1.1, pero la última release es la 4.2.0. Hay que publicar con una versión mayor o el aviso de actualización saldrá siempre |
 | `AGENTS.md` | No está en git |
@@ -27,9 +28,15 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - `tests/`: pruebas con Vitest. `tests/apoyo/` sustituye a Electron y al sniffer; `sesion.ts` tiene las acciones comunes.
 - `scripts/reducirDatosEstaticos.ts`: plugin de Vite que reduce `items.json` y `spells.json` al compilar. Los originales no
   se modifican. **Si se empieza a usar un campo nuevo de esos JSON, hay que añadirlo ahí.**
+- `capture/GameEventListener`: traduce los mensajes de Albion a sucesos de la sesión. Es lo único que conoce su formato.
+- `session.ts`: la única instancia compartida, `SESSION`. `SessionController` reúne party, entidades, fama, tramos y avisos.
+- `EncounterController`: decide en qué tramo (`Encounter`) se guarda cada golpe, la sesión o el boss activo. `Combatant` es
+  lo que hace un jugador en un tramo y `PullList` calcula el tiempo en combate. **No se guardan los golpes, solo sus
+  totales**: todo dato nuevo por golpe se acumula en `Combatant`.
+- `SessionQueries`: las consultas de la interfaz. `ViewController` se queda con la ventana, los avisos y las acciones.
 - `ChangeController`: anota qué datos cambian y `ViewController` avisa a la interfaz cada segundo. **Todo dato nuevo que
   cambie debe anotarse**, porque la interfaz ya no consulta periódicamente.
-- `BossHistoryController`: resumen de cada boss, solo en memoria. "Reiniciar" no lo borra. Se exporta a JSON desde la vista.
+- Historial de bosses: en `EncounterController`, solo en memoria. "Reiniciar" no lo borra. Se exporta a JSON desde la vista.
 - `ConfigController`: preferencias en `config.json`, en la carpeta de datos de la aplicación.
 - `NetworkController`: consulta la última release en GitHub. Se puede desactivar en Ajustes.
 - `FameRecorder`: grabadora de diagnóstico para M1.
@@ -50,7 +57,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 - El daño de cada boss se guarda aparte y no suma en la sesión (decisión del usuario).
 
-- Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`).
+- Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`, en `EncounterController`).
 - Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.
 - El DPS de un pull se reparte en 4 s como mínimo, también mientras el pull sigue abierto.
 - Los miembros de la party se identifican por GUID y después por nombre. El ID de mundo cambia en cada mapa.

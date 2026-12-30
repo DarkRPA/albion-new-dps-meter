@@ -1,12 +1,6 @@
-import { NetworkListener } from './backend/controllers/MainController.js'
+import { GameEventListener } from './backend/capture/GameEventListener.js'
 import { ViewController } from './backend/view/ViewController.js'
 import { app, dialog } from 'electron'
-import { version } from "../../package.json";
-
-
-//Clase principal, encargada de gestionar el arranque de la aplicacion
-export class Main {}
-export const APP_VERSION = version;
 
 //Deshabilitamos todas la caracteristicas que no son necesarias
 app.disableHardwareAcceleration();
@@ -23,7 +17,7 @@ app.commandLine.appendSwitch('disable-gpu-sandbox');
  */
 export function startNetworkCapture(): void {
   try {
-    new NetworkListener().init();
+    new GameEventListener().start();
   } catch (error) {
     console.error(error);
     const reason: string = error instanceof Error ? error.message : String(error);

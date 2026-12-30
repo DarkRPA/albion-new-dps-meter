@@ -1,10 +1,9 @@
-import { Clonable } from "../Clonable";
 import { Item } from "./Item";
 
 /**
  * Clase equipamiento para tener controlados los objetos que tiene cada usuario
  */
-export class Equipment implements Clonable<Equipment>{
+export class Equipment{
 
     mainWeapon:Item | undefined;
     offhand:Item | undefined;
@@ -17,52 +16,6 @@ export class Equipment implements Clonable<Equipment>{
     backpack:Item | undefined;
     mount:Item | undefined;
   
-    clone(): Equipment {
-      const newEquipment:Equipment = new Equipment();
-
-      if(this.mainWeapon){
-        newEquipment.mainWeapon = this.mainWeapon.clone();
-      }
-
-      if(this.offhand){
-        newEquipment.offhand = this.offhand.clone();
-      }
-
-      if(this.helmet){
-        newEquipment.helmet = this.helmet.clone();
-      }
-
-      if(this.chest){
-        newEquipment.chest = this.chest.clone();
-      }
-
-      if(this.shoes){
-        newEquipment.shoes = this.shoes.clone();
-      }
-
-      if(this.cape){
-        newEquipment.cape = this.cape.clone();
-      }
-
-      if(this.food){
-        newEquipment.food = this.food.clone();
-      }
-
-      if(this.potion){
-        newEquipment.potion = this.potion.clone();
-      }
-
-      if(this.backpack){
-        newEquipment.backpack = this.backpack.clone();
-      }
-
-      if(this.mount){
-        newEquipment.mount = this.mount.clone();
-      }
-
-      return newEquipment;
-    }
-
     /**
      * Carga el equipamiento del array de ID que nos ofrece Albion, aún queda por probar algunas cosas pero por el momento parece
      * que van en orden los items equipados (0 = mainWeapon... etc)

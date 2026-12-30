@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfigController } from '../src/main/backend/controllers/ConfigController'
-import { FameRecorder } from '../src/main/backend/controllers/FameRecorder'
+import { FameRecorder } from '../src/main/backend/capture/FameRecorder'
 import { NetworkController } from '../src/main/backend/controllers/NetworkController'
 
 let temporaryDirectory: string

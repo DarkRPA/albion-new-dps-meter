@@ -30,6 +30,13 @@ export class Guid{
         return true;
     }
 
+    /**
+     * @returns Un texto distinto para cada GUID, útil para usarlo como clave
+     */
+    toString():string{
+        return this.guid.join("-");
+    }
+
     isInitialized():boolean{
         return this.initialized;
     }

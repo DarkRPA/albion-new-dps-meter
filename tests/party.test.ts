@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  ENTITY_CONTROLLER,
-  PARTY_CONTROLLER
-} from '../src/main/backend/controllers/MainController'
+import { SESSION } from '../src/main/backend/session'
 import { Events } from './apoyo/snifferSimulado'
 import { sentMessages } from './apoyo/electronSimulado'
 import {
@@ -48,7 +45,7 @@ describe('Registro de entidades', function () {
     showItem(WEAPON_WORLD_ID, AXE_ITEM_ID)
     showItem(WEAPON_WORLD_ID, BOW_ITEM_ID)
 
-    const foundItems = ENTITY_CONTROLLER.getEquipmentById(WEAPON_WORLD_ID)
+    const foundItems = SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)
     expect(foundItems).toHaveLength(1)
     expect(foundItems[0].itemId).toBe(BOW_ITEM_ID)
   })
@@ -57,14 +54,14 @@ describe('Registro de entidades', function () {
     showItem(WEAPON_WORLD_ID, AXE_ITEM_ID)
     showItem(LOCAL_PLAYER.worldId, BOW_ITEM_ID)
 
-    expect(ENTITY_CONTROLLER.getEquipmentById(WEAPON_WORLD_ID)).toHaveLength(1)
+    expect(SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)).toHaveLength(1)
   })
 
   it('conserva solo el último ID de un jugador visto varias veces', function () {
     showCharacter(ALLY)
     showCharacter(ALLY, 201)
 
-    const foundPlayers = ENTITY_CONTROLLER.getRawPlayerByName(ALLY.name)
+    const foundPlayers = SESSION.entities.getRawPlayerByName(ALLY.name)
     expect(foundPlayers).toHaveLength(1)
     expect(foundPlayers[0].getWorldId()).toBe(201)
   })
@@ -74,8 +71,8 @@ describe('Registro de entidades', function () {
     showCharacter({ name: 'Anonimo1', guid: emptyGuid, worldId: 401 })
     showCharacter({ name: 'Anonimo2', guid: emptyGuid, worldId: 402 })
 
-    expect(ENTITY_CONTROLLER.getRawPlayerById(401)).toHaveLength(1)
-    expect(ENTITY_CONTROLLER.getRawPlayerById(402)).toHaveLength(1)
+    expect(SESSION.entities.getRawPlayerById(401)).toHaveLength(1)
+    expect(SESSION.entities.getRawPlayerById(402)).toHaveLength(1)
   })
 })
 
@@ -104,7 +101,7 @@ describe('Equipamiento', function () {
     showItem(HELMET_WORLD_ID, BOW_ITEM_ID)
     joinMap(SECOND_MAP, LOCAL_PLAYER.worldId, [WEAPON_WORLD_ID, 0, HELMET_WORLD_ID])
 
-    const equipment = PARTY_CONTROLLER.localPlayer!.inventory.getEquipment()
+    const equipment = SESSION.party.localPlayer!.inventory.getEquipment()
     expect(equipment.mainWeapon).toBeUndefined()
     expect(equipment.helmet).toBeDefined()
   })
@@ -114,7 +111,7 @@ describe('Equipamiento', function () {
     joinMap(SECOND_MAP, LOCAL_PLAYER.worldId, [WEAPON_WORLD_ID])
     joinMap(FIRST_MAP, LOCAL_PLAYER.worldId, [9999])
 
-    expect(PARTY_CONTROLLER.localPlayer!.inventory.getEquipment().mainWeapon).toBeDefined()
+    expect(SESSION.party.localPlayer!.inventory.getEquipment().mainWeapon).toBeDefined()
   })
 
   it('vacía el hueco cuando el jugador se quita el objeto', function () {
@@ -130,7 +127,7 @@ describe('Equipamiento', function () {
       equipment: createEquipment(AXE_ITEM_ID)
     })
 
-    const [ally] = PARTY_CONTROLLER.getPartyMemberFromName(ALLY.name)
+    const [ally] = SESSION.party.getPartyMemberFromName(ALLY.name)
     expect(ally.inventory.getEquipment().offhand).toBeUndefined()
     expect(ally.inventory.getEquipment().mainWeapon).toBeDefined()
   })
@@ -147,12 +144,22 @@ describe('Miembros de la party', function () {
     expect(getTotalDamage(ALLY.name)).toBe(500)
   })
 
+  it('conserva el daño de quien sale de la party y vuelve a entrar', function () {
+    joinParty([LOCAL_PLAYER, ALLY])
+    showCharacter(ALLY)
+    dealDamage(ALLY.worldId, 500)
+    joinParty([LOCAL_PLAYER])
+    joinParty([LOCAL_PLAYER, ALLY])
+
+    expect(getTotalDamage(ALLY.name)).toBe(500)
+  })
+
   it('sale de la party y avisa a la vista cuando se disuelve', function () {
     joinParty([LOCAL_PLAYER, ALLY])
     sentMessages.length = 0
     emitEvent(Events.PartyDisbanded, {})
 
-    expect(PARTY_CONTROLLER.isInParty).toBe(false)
+    expect(SESSION.party.isInParty).toBe(false)
     expect(getPlayers()).toEqual([])
     expect(sentMessages).toEqual([{ channel: 'localplayer-leave', data: true }])
   })

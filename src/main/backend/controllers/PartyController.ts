@@ -1,14 +1,11 @@
-/* eslint-disable prefer-const */
-import { Clonable } from "../models/Clonable";
 import { Guid } from "../models/entities/Guid";
 import { Player } from "../models/entities/Player";
 import { RawPlayer } from "../models/entities/RawPlayer";
-import { ENTITY_CONTROLLER } from "./MainController";
 
 /**
  * Controlador encargado de gestionar todo lo relacionado con la party
  */
-export class PartyController implements Clonable<PartyController>{
+export class PartyController{
     public localPlayer:Player|undefined;
     /**
      * Indica si el usuario local está en una party o no
@@ -18,19 +15,6 @@ export class PartyController implements Clonable<PartyController>{
      * Array de miembros de la party
      */
     membersInParty:Array<Player> = [];
-
-    clone(): PartyController {
-      let p = new PartyController();
-      if(this.localPlayer){
-        p.localPlayer = this.localPlayer.clone();
-      }
-      p.isInParty = this.isInParty;
-      for(let i in this.membersInParty){
-        p.membersInParty.push(this.membersInParty[i].clone());
-      }
-
-      return p;
-    }
 
     /**
      * Comprueba si un player está en la party actualmente
@@ -86,21 +70,6 @@ export class PartyController implements Clonable<PartyController>{
             }
         }
         return undefined;
-    }
-
-    /**
-     * Reúne al jugador local y a los miembros de la party. Albion incluye al jugador local entre los miembros, pero sus
-     * daños solo se guardan en {@link localPlayer}
-     * @returns Los jugadores, sin repetir al jugador local
-     */
-    public getAllPlayers():Array<Player>{
-        if(this.localPlayer == undefined) return [...this.membersInParty];
-
-        const players:Array<Player> = [this.localPlayer];
-        for(const member of this.membersInParty){
-            if(!member.getGuid().equal(this.localPlayer.getGuid())) players.push(member);
-        }
-        return players;
     }
 
     /**
@@ -191,55 +160,6 @@ export class PartyController implements Clonable<PartyController>{
             if(member.getName() == name) foundMembers.push(member);
         }
         return foundMembers;
-    }
-
-    /**
-     * Metodo encargado de reiniciar el daño de todos los miembros de la party
-     */
-    public restartDamage():void{
-        if(this.localPlayer)
-            this.localPlayer?.restartDmg();
-
-        for(let i = 0; i < this.membersInParty.length; i++){
-            this.membersInParty[i].restartDmg();
-        }
-    }
-
-    /**
-     * Metodo encargado de recuperar los daños guardados. Quien no estuviera entonces en la party conserva los suyos
-     * @param savedPartyController La party guardada. Sus shards pasan a esta, por lo que no debe reutilizarse
-     */
-    public restoreDamageFrom(savedPartyController:PartyController):void{
-        for(const player of this.getAllPlayers()){
-            const savedPlayer:Player|undefined = savedPartyController.getPlayerFromGuid(player.getGuid());
-            if(savedPlayer != undefined) player.restoreDamageFrom(savedPlayer);
-        }
-    }
-
-    /**
-     * Metodo encargado de borrar todo lo registrado de los miembros de la party, tanto daños como muertes
-     */
-    public restartCombatHistory():void{
-        this.restartDamage();
-        this.localPlayer?.restartDeaths();
-
-        for(const member of this.membersInParty){
-            member.restartDeaths();
-        }
-    }
-
-    /**
-     * Metodo encargada de forzar un recheck de los inventarios de los members de la party pues puede ocurrir que por X o por Y se desfase
-     */
-    public forceRecheckPartyInventory():void{
-        for(let i = 0; i < this.membersInParty.length; i++){
-            const player = this.membersInParty[i];
-            if(player.inventory.getEquipment().mainWeapon == undefined){
-                const rawPlayer:Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerByName(player.getName());
-                if(rawPlayer.length == 0) continue;
-                player.inventory = rawPlayer[0].inventory;
-            }
-        }
     }
 
     /**

@@ -1,4 +1,3 @@
-import { Clonable } from "../Clonable";
 import { Localization, Translations } from "../Localization";
 import SPELLS from "../static/spells.json"
 
@@ -16,7 +15,7 @@ export const UNKNOWN_SPELL_ID = -2;
  * Clase Spell, representa un hechizo de Albion Online. No se puede modificar, así que todos los paquetes de daño del mismo
  * hechizo comparten un único objeto
  */
-export class Spell implements Clonable<Spell>{
+export class Spell{
     private static readonly loadedSpells:Map<number, Spell> = new Map();
 
     private constructor(
@@ -25,13 +24,6 @@ export class Spell implements Clonable<Spell>{
         private readonly _spellIcon:string,
         private readonly _spellLocalization:Localization,
     ){}
-
-    /**
-     * @returns El mismo objeto, pues no se puede modificar
-     */
-    clone(): Spell {
-        return this;
-    }
 
     /**
      * Busca un hechizo por el ID que utiliza Albion Online

@@ -57,6 +57,15 @@ describe('Historial de bosses', function () {
     expect(getBossHistory()).toEqual([])
   })
 
+  it('guarda el boss activo si se reinicia la sesión', function () {
+    sendToChannel('boss-mode', true)
+    dealDamage(LOCAL_PLAYER.worldId, 300)
+    sendToChannel('reset')
+
+    expect(invokeChannel('is-boss-mode')).toBe(false)
+    expect(getBossHistory()).toHaveLength(1)
+  })
+
   it('coloca primero el más reciente', function () {
     fightBoss()
     fightBoss()

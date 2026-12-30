@@ -1,12 +1,11 @@
 /* eslint-disable prefer-const */
-import { Clonable } from "../Clonable";
 import { Equipment } from "./Equipment";
 import { Item } from "./Item";
 
 /**
  * Clase Inventory, representa el inventario de un jugador de Albion Online
  */
-export class Inventory implements Clonable<Inventory>{
+export class Inventory{
 
     //Instanciamos un array de Item que representará nuestro inventario como tal y un objeto de tipo Equipamiento
     //para lo que llevamos equipado
@@ -24,17 +23,6 @@ export class Inventory implements Clonable<Inventory>{
             //por que no se está comprobando que el item ya esté en el inventario.
             this.inventory.push(Item.getItem(itemActual));
         }
-    }
-
-    clone(): Inventory {
-      let i = new Inventory();
-      for(let x in this.inventory){
-        i.inventory.push(this.inventory[x].clone());
-      }
-
-      i.equipment = this.equipment.clone();
-
-      return i;
     }
 
     setEquipment(equipment:Equipment):void{

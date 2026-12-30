@@ -1,6 +1,5 @@
 /* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import { Clonable } from "../Clonable";
 import ITEMS from "../static/items.json";
 
 /**
@@ -31,7 +30,7 @@ export enum Type {
  * Clase Item, representa una abstracción de un Item de Albion Online, cualquier Item y trae metodos
  * utiles para su uso
  */
-export class Item implements Clonable<Item>{
+export class Item{
     private static readonly loadedItems:Map<number, Item> = new Map();
 
     protected id:number = 0;
@@ -61,13 +60,6 @@ export class Item implements Clonable<Item>{
         this.uniqueName = uniqueName;
         this.name = name;
         this.type = itemType;
-    }
-
-    /**
-     * @returns El mismo objeto, pues no se modifica una vez cargado
-     */
-    clone(): Item {
-      return this;
     }
 
     /**

@@ -1,0 +1,304 @@
+import { Events, Operations } from 'ao-network-revitalized'
+import type { AlbionEvent, AlbionOperationResponse, CharacterEquipment, PhotonValue, SnifferError } from 'ao-network-revitalized'
+import type { PartyChanges, PlayerIdentity } from '../controllers/SessionController.js'
+import { UNKNOWN_SPELL_ID } from '../models/damage/Spell.js'
+import { Guid } from '../models/entities/Guid.js'
+import { Player } from '../models/entities/Player.js'
+import { SESSION } from '../session.js'
+import { ViewController } from '../view/ViewController.js'
+import { FameRecorder } from './FameRecorder.js'
+import { createGameMessageSource } from './RecordedGame.js'
+import type { GameMessageSource } from './RecordedGame.js'
+
+/** Bonificación de fama de las cuentas premium */
+const PREMIUM_FAME_MULTIPLIER = 1.5;
+/** Parámetro de la respuesta Join con los ID's de mundo del equipamiento. La librería todavía no le da nombre */
+const JOIN_EQUIPMENT_KEY = 52;
+/** Datos del causante de una muerte cuando el servidor no lo indica */
+const UNKNOWN_ATTACKER_ID = -1;
+const UNKNOWN_ATTACKER_NAME = "";
+
+/**
+ * Clase GameEventListener, recibe los mensajes de Albion Online y los traduce a sucesos de la sesión. Es la única parte de la
+ * aplicación que conoce el formato de los mensajes
+ */
+export class GameEventListener {
+  private source: GameMessageSource | undefined;
+  private readonly fameRecorder: FameRecorder = FameRecorder.createFromEnvironment();
+
+  /**
+   * Registra los listeners y empieza a capturar
+   * @throws Error si no se puede abrir ninguna interfaz de red
+   */
+  public start(): void {
+    if (this.source != undefined) return;
+
+    this.source = createGameMessageSource();
+    this.registerListeners(this.source);
+    this.source.start();
+  }
+
+  /**
+   * Asocia cada mensaje de Albion Online con la función que lo gestiona
+   * @param source El origen de los mensajes
+   */
+  private registerListeners(source: GameMessageSource): void {
+    source.onOperationResponse(Operations.Join, onMapChange);
+
+    source.onEvent(Events.PartyJoined, onPartyJoined);
+    source.onEvent(Events.PartyDisbanded, onPartyDisbanded);
+    source.onEvent(Events.PartyPlayerJoined, onPartyPlayerJoined);
+    source.onEvent(Events.PartyPlayerLeft, onPartyPlayerLeft);
+
+    source.onEvent(Events.NewCharacter, onNewCharacter);
+    source.onEvent(Events.NewEquipmentItem, onNewEquipmentItem);
+    source.onEvent(Events.CharacterEquipmentChanged, onEquipmentChanged);
+
+    source.onEvent(Events.HealthUpdate, onHealthUpdate);
+    source.onEvent(Events.HealthUpdates, onHealthUpdates);
+    source.onEvent(Events.KnockedDown, onKnockedDown);
+    source.onEvent(Events.Unconcious, onUnconscious);
+
+    source.onEvent(Events.UpdateFame, onFameGained);
+    source.onEvent(Events.UpdateFame, this.recordFame.bind(this));
+    source.onEvent(Events.UpdateReSpecPoints, onCrediFameGained);
+
+    source.onError(onSnifferError);
+  }
+
+  private recordFame(event: AlbionEvent<typeof Events.UpdateFame>): void {
+    this.fameRecorder.record(event.properties, event.parameters);
+  }
+}
+
+/**
+ * Muestra los errores de captura y los que lancen nuestras propias funciones. Los de decodificación se
+ * ignoran porque son frecuentes y no dependen de la aplicación.
+ * @param error El error recibido desde ao-network
+ */
+function onSnifferError(error: SnifferError): void {
+  if (error.source == "decoding") return;
+  console.error(error);
+}
+
+/**
+ * Convierte el identificador de texto que entrega ao-network en un {@link Guid}.
+ * El orden de los bytes no es el de la red, así que solo sirve para compararlo con otros Guid creados aquí.
+ * @param guidText El identificador, con el formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+ * @returns El {@link Guid} equivalente
+ */
+function createGuid(guidText: string): Guid {
+  const hexadecimalText: string = guidText.replaceAll("-", "");
+  return new Guid(Array.from(Buffer.from(hexadecimalText, "hex")));
+}
+
+/**
+ * Coloca el equipamiento en el orden que espera {@link Inventory.updateEquipment}
+ * @param equipment El equipamiento recibido desde ao-network
+ * @returns Los ID's de los objetos, uno por hueco
+ */
+function convertToEquipmentIds(equipment: CharacterEquipment): Array<number> {
+  return [
+    equipment.mainHand,
+    equipment.offHand,
+    equipment.head,
+    equipment.chest,
+    equipment.shoes,
+    equipment.bag,
+    equipment.cape,
+    equipment.mount,
+    equipment.potion,
+    equipment.food,
+  ];
+}
+
+/**
+ * Lee una lista de números de un parámetro al que ao-network todavía no da nombre
+ * @param value El valor del parámetro
+ * @returns Los números de la lista, vacía si el parámetro falta o no es una lista
+ */
+function readNumberList(value: PhotonValue | undefined): Array<number> {
+  const numbers: Array<number> = [];
+  if (!Array.isArray(value)) return numbers;
+  for (const element of value) {
+    numbers.push(Number(element));
+  }
+  return numbers;
+}
+
+/**
+ * Gestiona la respuesta Join, que llega al entrar al juego y en cada cambio de mapa
+ * @param response La respuesta recibida desde ao-network
+ */
+function onMapChange(response: AlbionOperationResponse<typeof Operations.Join>): void {
+  const { objectId, guid, name, clusterId } = response.properties;
+  if (objectId == undefined || guid == undefined || name == undefined || clusterId == undefined) return;
+
+  const equipmentWorldIds: Array<number> = readNumberList(response.parameters.get(JOIN_EQUIPMENT_KEY));
+  const newLocalPlayer: Player | undefined = SESSION.enterMap({ name, guid: createGuid(guid) }, objectId, clusterId, equipmentWorldIds);
+
+  if (newLocalPlayer != undefined) ViewController.instance.sendPlayerAdded(newLocalPlayer);
+  ViewController.instance.sendMapChanged();
+}
+
+/**
+ * Gestiona la lista completa de miembros, que llega al entrar en una party
+ * @param event El evento recibido desde ao-network
+ */
+function onPartyJoined(event: AlbionEvent<typeof Events.PartyJoined>): void {
+  const { memberGuids, memberNames } = event.properties;
+  if (memberGuids == undefined || memberNames == undefined) return;
+
+  //Cada GUID corresponde al nombre que ocupa su misma posición
+  const members: Array<PlayerIdentity> = [];
+  for (let i = 0; i < memberNames.length && i < memberGuids.length; i++) {
+    members.push({ name: memberNames[i], guid: createGuid(memberGuids[i]) });
+  }
+
+  const changes: PartyChanges = SESSION.synchronizeParty(members);
+  for (const removedPlayer of changes.removedPlayers) {
+    ViewController.instance.sendPlayerRemoved(removedPlayer);
+  }
+  for (const addedPlayer of changes.addedPlayers) {
+    ViewController.instance.sendPlayerAdded(addedPlayer);
+  }
+}
+
+function onPartyPlayerJoined(event: AlbionEvent<typeof Events.PartyPlayerJoined>): void {
+  const { playerGuid, playerName } = event.properties;
+  if (playerGuid == undefined || playerName == undefined) return;
+
+  const newMember: Player = SESSION.addPartyMember({ name: playerName, guid: createGuid(playerGuid) });
+  ViewController.instance.sendPlayerAdded(newMember);
+}
+
+/**
+ * Gestiona la salida de la party de otro jugador o del propio jugador local
+ * @param event El evento recibido desde ao-network
+ */
+function onPartyPlayerLeft(event: AlbionEvent<typeof Events.PartyPlayerLeft>): void {
+  const { playerGuid } = event.properties;
+  if (playerGuid == undefined) return;
+
+  const player: Player | undefined = SESSION.party.getPlayerFromGuid(createGuid(playerGuid));
+  if (player == undefined) {
+    console.log("Sale de la party un jugador desconocido", playerGuid);
+    return;
+  }
+
+  if (player.isLocalPlayer) {
+    onPartyDisbanded();
+  } else {
+    SESSION.party.removePlayerFromParty(player);
+    ViewController.instance.sendPlayerRemoved(player);
+  }
+}
+
+function onPartyDisbanded(): void {
+  SESSION.party.localPlayerLeftParty();
+  ViewController.instance.sendLocalPlayerLeft();
+}
+
+/**
+ * Gestiona la aparición de un jugador cerca del jugador local
+ * @param event El evento recibido desde ao-network
+ */
+function onNewCharacter(event: AlbionEvent<typeof Events.NewCharacter>): void {
+  const { objectId, name, guid, equipment } = event.properties;
+  if (objectId == undefined || name == undefined || guid == undefined) return;
+
+  const equipmentIds: Array<number> | undefined = equipment == undefined ? undefined : convertToEquipmentIds(equipment);
+  SESSION.registerCharacter({ name, guid: createGuid(guid) }, objectId, equipmentIds);
+}
+
+/**
+ * Gestiona la aparición de un objeto de equipamiento, para poder relacionar su ID de mundo con el objeto
+ * @param event El evento recibido desde ao-network
+ */
+function onNewEquipmentItem(event: AlbionEvent<typeof Events.NewEquipmentItem>): void {
+  const { objectId, itemIndex } = event.properties;
+  if (objectId == undefined || itemIndex == undefined) return;
+
+  SESSION.registerEquipmentItem(objectId, itemIndex);
+}
+
+function onEquipmentChanged(event: AlbionEvent<typeof Events.CharacterEquipmentChanged>): void {
+  const { objectId, equipment } = event.properties;
+  if (objectId == undefined || equipment == undefined) return;
+
+  SESSION.changeEquipment(objectId, convertToEquipmentIds(equipment));
+}
+
+/**
+ * Gestiona un cambio de vida individual, ya sea daño o curación
+ * @param event El evento recibido desde ao-network
+ */
+function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
+  const { causerObjectId, healthChange, causingSpellIndex } = event.properties;
+  if (causerObjectId == undefined || healthChange == undefined) return;
+
+  SESSION.registerHealthChange(causerObjectId, healthChange, causingSpellIndex ?? UNKNOWN_SPELL_ID);
+}
+
+/**
+ * Gestiona varios cambios de vida agrupados en un mismo evento
+ * @param event El evento recibido desde ao-network
+ */
+function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void {
+  const { causerObjectIds, healthChanges, causingSpellIndexes } = event.properties;
+  if (causerObjectIds == undefined || healthChanges == undefined) return;
+
+  for (let i = 0; i < causerObjectIds.length && i < healthChanges.length; i++) {
+    SESSION.registerHealthChange(causerObjectIds[i], healthChanges[i], causingSpellIndexes?.[i] ?? UNKNOWN_SPELL_ID);
+  }
+}
+
+function onKnockedDown(event: AlbionEvent<typeof Events.KnockedDown>): void {
+  const { knockedDownObjectId, attackerObjectId, attackerName } = event.properties;
+  registerDeath(knockedDownObjectId, attackerObjectId, attackerName);
+}
+
+/**
+ * Gestiona el evento que deja inconsciente a un jugador. La librería no da nombre a sus parámetros, se leen por número con
+ * el mismo significado que en {@link onKnockedDown}
+ * @param event El evento recibido desde ao-network
+ */
+function onUnconscious(event: AlbionEvent<typeof Events.Unconcious>): void {
+  const victimId: PhotonValue | undefined = event.parameters.get(0);
+  const attackerId: PhotonValue | undefined = event.parameters.get(2);
+  const attackerName: PhotonValue | undefined = event.parameters.get(3);
+
+  registerDeath(
+    typeof victimId == "number" ? victimId : undefined,
+    typeof attackerId == "number" ? attackerId : undefined,
+    typeof attackerName == "string" ? attackerName : undefined,
+  );
+}
+
+function registerDeath(victimId: number | undefined, attackerId: number | undefined, attackerName: string | undefined): void {
+  if (victimId == undefined) return;
+  SESSION.registerDeath(victimId, attackerId ?? UNKNOWN_ATTACKER_ID, attackerName ?? UNKNOWN_ATTACKER_NAME);
+}
+
+/**
+ * Gestiona la obtención de fama. La cantidad ya llega dividida entre 10.000
+ * TODO ver por que la obtención no sé está calculando correctamente en dungeons avalonianas
+ * @param event El evento recibido desde ao-network
+ */
+function onFameGained(event: AlbionEvent<typeof Events.UpdateFame>): void {
+  const { gainedFame, isPremiumBonus } = event.properties;
+  if (gainedFame == undefined) return;
+
+  SESSION.addFame(isPremiumBonus ? gainedFame * PREMIUM_FAME_MULTIPLIER : gainedFame);
+}
+
+/**
+ * Gestiona la obtención de credifama. La cantidad ya llega dividida entre 10.000
+ * @param event El evento recibido desde ao-network
+ */
+function onCrediFameGained(event: AlbionEvent<typeof Events.UpdateReSpecPoints>): void {
+  const { gainedReSpecPoints } = event.properties;
+  if (gainedReSpecPoints == undefined) return;
+
+  SESSION.addCrediFame(gainedReSpecPoints);
+}

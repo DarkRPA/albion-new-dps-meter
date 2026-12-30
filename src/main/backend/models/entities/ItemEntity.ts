@@ -1,11 +1,9 @@
-/* eslint-disable prefer-const */
-import { Clonable } from "../Clonable";
 import { Entity } from "./Entity";
 
 /**
  * Clase ItemEntity, representa una entidad de tipo Item pues los Items también tienen ID's globales.
  */
-export class ItemEntity extends Entity implements Clonable<ItemEntity>{
+export class ItemEntity extends Entity{
     /**
      * El id del item
      */
@@ -15,11 +13,4 @@ export class ItemEntity extends Entity implements Clonable<ItemEntity>{
         super(worldId, map);
         this.itemId = itemId;
     }
-    
-  clone(): ItemEntity {
-    let p = new ItemEntity(this.worldId, this.map, this.itemId);
-    p.itemId = this.itemId;
-
-    return p;
-  }
 }

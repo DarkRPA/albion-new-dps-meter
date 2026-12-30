@@ -1,31 +1,15 @@
-/* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
-import { Clonable } from "../models/Clonable";
 import { ItemEntity } from "../models/entities/ItemEntity";
 import { RawPlayer } from "../models/entities/RawPlayer";
 
 /**
  * Clase encargada de gestionar eventos relacionados con entidades
  */
-export class EntityController implements Clonable<EntityController>{
+export class EntityController{
 
     
     public playerEntityList:Array<RawPlayer> = [];
     public equipmentEntityList:Array<ItemEntity> = [];
-
-    clone(): EntityController {
-      let e = new EntityController();
-
-      for(let i in this.playerEntityList){
-        e.playerEntityList.push(this.playerEntityList[i].clone());
-      }
-
-      for(let i in this.equipmentEntityList){
-        e.equipmentEntityList.push(this.equipmentEntityList[i].clone());
-      }
-
-      return e;
-    }
 
     /**
      * Registra a un jugador que podría entrar en la party en un futuro. Sustituye cualquier registro anterior del mismo

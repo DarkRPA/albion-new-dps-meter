@@ -1,5 +1,3 @@
-import { Snapshot } from "./Snapshot";
-
 export class ProgramTime{
     private static instance:ProgramTime;
 
@@ -16,12 +14,6 @@ export class ProgramTime{
 
     static getInstance():ProgramTime{
         return this.instance;
-    }
-
-    restoreSnapshot(snapshot:Snapshot):void{
-        this.startingTime = snapshot.getStartingTime();
-        this.paused = false;
-        this.totalTimePaused = snapshot.getPausedTime();
     }
 
     /**
