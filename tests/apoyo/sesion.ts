@@ -1,0 +1,158 @@
+import { vi } from 'vitest'
+import {
+  ENTITY_CONTROLLER,
+  NetworkListerner,
+  PARTY_CONTROLLER,
+  STATISTIC_CONTROLLER
+} from '../../src/main/backend/controllers/MainController'
+import { ProgramTime } from '../../src/main/backend/models/ProgramTime'
+import { ViewController } from '../../src/main/backend/view/ViewController'
+import {
+  registeredHandlers,
+  registeredListeners,
+  sentMessages,
+  shownErrors,
+  windowState
+} from './electronSimulado'
+import {
+  captureState,
+  eventListeners,
+  Events,
+  Operations,
+  responseListeners
+} from './snifferSimulado'
+
+export const LOCAL_PLAYER = {
+  name: 'Local',
+  guid: '00000000-0000-0000-0000-000000000001',
+  worldId: 100
+}
+export const ALLY = { name: 'Aliado', guid: '00000000-0000-0000-0000-000000000002', worldId: 200 }
+export const STRANGER = {
+  name: 'Extrano',
+  guid: '00000000-0000-0000-0000-000000000003',
+  worldId: 300
+}
+export const FIRST_MAP = 'MAPA-1'
+export const SECOND_MAP = 'MAPA-2'
+
+/** ID's de objetos reales de items.json */
+export const AXE_ITEM_ID = 8406
+/** Hechizos reales de spells.json */
+export const FIRST_SPELL_ID = 1
+export const SECOND_SPELL_ID = 2
+
+export interface TestPlayer {
+  name: string
+  guid: string
+  worldId: number
+}
+
+/** Deja la aplicación como recién abierta, con el reloj detenido en manos de la prueba */
+export function startApplication(): void {
+  vi.useFakeTimers({ toFake: ['performance'] })
+  windowState.isDestroyed = false
+  captureState.startError = undefined
+
+  ViewController.getInstance()
+  new NetworkListerner().init()
+
+  PARTY_CONTROLLER.localPlayer = undefined
+  PARTY_CONTROLLER.localPlayerLeftParty()
+  ENTITY_CONTROLLER.reset()
+  STATISTIC_CONTROLLER.totalFame = 0
+  STATISTIC_CONTROLLER.totalCrediFame = 0
+
+  const programTime: ProgramTime = ProgramTime.getInstance()
+  programTime.programStarted = false
+  programTime.paused = false
+  programTime.resetTimings()
+
+  sentMessages.length = 0
+  shownErrors.length = 0
+}
+
+export function advanceTime(milliseconds: number): void {
+  vi.advanceTimersByTime(milliseconds)
+}
+
+export function emitEvent(
+  code: number,
+  properties: Record<string, unknown>,
+  parameters: Map<number, unknown> = new Map()
+): void {
+  eventListeners.get(code)!({ properties, parameters })
+}
+
+/** Simula la entrada del jugador local en un mapa */
+export function joinMap(
+  clusterId: string,
+  worldId: number = LOCAL_PLAYER.worldId,
+  equipmentWorldIds: Array<number> = []
+): void {
+  responseListeners.get(Operations.Join)!({
+    properties: {
+      objectId: worldId,
+      guid: LOCAL_PLAYER.guid,
+      name: LOCAL_PLAYER.name,
+      clusterId
+    },
+    parameters: new Map([[52, equipmentWorldIds]])
+  })
+}
+
+export function joinParty(members: Array<TestPlayer>): void {
+  const memberGuids: Array<string> = []
+  const memberNames: Array<string> = []
+  for (const member of members) {
+    memberGuids.push(member.guid)
+    memberNames.push(member.name)
+  }
+  emitEvent(Events.PartyJoined, { memberGuids, memberNames })
+}
+
+export function createEquipment(mainHand: number, offHand: number = 0): Record<string, number> {
+  return {
+    mainHand,
+    offHand,
+    head: 0,
+    chest: 0,
+    shoes: 0,
+    bag: 0,
+    cape: 0,
+    mount: 0,
+    potion: 0,
+    food: 0
+  }
+}
+
+/** Simula que un jugador aparece cerca del jugador local */
+export function showCharacter(player: TestPlayer, worldId: number = player.worldId): void {
+  emitEvent(Events.NewCharacter, {
+    objectId: worldId,
+    name: player.name,
+    guid: player.guid,
+    equipment: createEquipment(AXE_ITEM_ID)
+  })
+}
+
+/** El servidor envía el daño como un cambio de vida negativo */
+export function dealDamage(
+  worldId: number,
+  damage: number,
+  spellId: number | undefined = FIRST_SPELL_ID
+): void {
+  emitEvent(Events.HealthUpdate, {
+    causerObjectId: worldId,
+    healthChange: -damage,
+    causingSpellIndex: spellId
+  })
+}
+
+export function invokeChannel<Result>(channel: string, ...values: Array<unknown>): Result {
+  return registeredHandlers.get(channel)!(undefined, ...values) as Result
+}
+
+export function sendToChannel(channel: string, ...values: Array<unknown>): void {
+  registeredListeners.get(channel)!(undefined, ...values)
+}
