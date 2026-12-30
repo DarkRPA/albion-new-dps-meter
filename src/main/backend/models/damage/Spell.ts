@@ -3,45 +3,57 @@ import { Localization, Translations } from "../Localization";
 import SPELLS from "../static/spells.json"
 
 const LOCALIZACION_BASICOS:Translations = {
-    es: "Básico",
+    es: "Ataque básico",
     en: "Basic Attack",
 };
 
+/** ID con el que Albion identifica los ataques básicos */
+const BASIC_ATTACK_ID = -1;
 /** ID que utilizamos cuando el servidor no indica el hechizo causante */
 export const UNKNOWN_SPELL_ID = -2;
 
+/**
+ * Clase Spell, representa un hechizo de Albion Online. No se puede modificar, así que todos los paquetes de daño del mismo
+ * hechizo comparten un único objeto
+ */
 export class Spell implements Clonable<Spell>{
-    private _spellId!:number;
-    private _spellLocalization!:Localization;
-    private _uniqueName!:string;
-    private _spellIcon!:string;
+    private static readonly loadedSpells:Map<number, Spell> = new Map();
 
-    private constructor(){}
+    private constructor(
+        private readonly _spellId:number,
+        private readonly _uniqueName:string,
+        private readonly _spellIcon:string,
+        private readonly _spellLocalization:Localization,
+    ){}
+
+    /**
+     * @returns El mismo objeto, pues no se puede modificar
+     */
     clone(): Spell {
-        return Spell.getSpellFromID(this._spellId);
+        return this;
     }
 
+    /**
+     * Busca un hechizo por el ID que utiliza Albion Online
+     * @param id El ID del hechizo, -1 para los ataques básicos
+     * @returns El hechizo o uno desconocido si no está en spells.json
+     */
     static getSpellFromID(id:number):Spell{
-        let foundSpell = SPELLS["spells"][id];
-        let objectSpell = new Spell();
+        const loadedSpell:Spell|undefined = Spell.loadedSpells.get(id);
+        if(loadedSpell != undefined) return loadedSpell;
 
-        if(id == -1){
-            objectSpell._spellId = id;
-            objectSpell._spellLocalization = new Localization(LOCALIZACION_BASICOS);
-            objectSpell._uniqueName = "Basico";
-            objectSpell._spellIcon = "";
+        const newSpell:Spell = Spell.createSpell(id);
+        Spell.loadedSpells.set(id, newSpell);
+        return newSpell;
+    }
 
-            return objectSpell;
-        }
+    private static createSpell(id:number):Spell{
+        if(id == BASIC_ATTACK_ID) return new Spell(id, "Basico", "", new Localization(LOCALIZACION_BASICOS));
 
+        const foundSpell = SPELLS["spells"][id];
         if(!foundSpell) return Spell.createUnknownSpell(id);
 
-        objectSpell._spellId = id;
-        objectSpell._uniqueName = foundSpell["uniqueName"];
-        objectSpell._spellIcon = foundSpell["iconUrl"];
-        objectSpell._spellLocalization = new Localization(foundSpell["localizations"]);
-
-        return objectSpell;
+        return new Spell(id, foundSpell["uniqueName"], foundSpell["iconUrl"], new Localization(foundSpell["localizations"]));
     }
 
     /**
@@ -52,17 +64,12 @@ export class Spell implements Clonable<Spell>{
      */
     private static createUnknownSpell(id:number):Spell{
         const isIdKnown:boolean = id != UNKNOWN_SPELL_ID;
-        const unknownSpell:Spell = new Spell();
-
-        unknownSpell._spellId = id;
-        unknownSpell._uniqueName = `UNKNOWN_${id}`;
-        unknownSpell._spellIcon = "";
-        unknownSpell._spellLocalization = new Localization({
+        const localization:Localization = new Localization({
             es: isIdKnown ? `Habilidad desconocida (${id})` : "Habilidad desconocida",
             en: isIdKnown ? `Unknown ability (${id})` : "Unknown ability",
         });
 
-        return unknownSpell;
+        return new Spell(id, `UNKNOWN_${id}`, "", localization);
     }
 
     public get spellId():number{

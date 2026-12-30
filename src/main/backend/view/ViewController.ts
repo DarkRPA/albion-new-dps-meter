@@ -226,7 +226,6 @@ function getPlayerAbilities(_event:IpcMainInvokeEvent, name:string):PlayerAbilit
   const abilities:PlayerAbilities = {};
   for(const shard of player.shardList){
     for(const packet of shard.packetList){
-      if(packet.spellUsed.spellId == -1) continue;
       addPacketToAbilities(abilities, packet);
     }
   }

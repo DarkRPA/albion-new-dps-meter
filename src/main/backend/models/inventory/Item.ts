@@ -32,6 +32,8 @@ export enum Type {
  * utiles para su uso
  */
 export class Item implements Clonable<Item>{
+    private static readonly loadedItems:Map<number, Item> = new Map();
+
     protected id:number = 0;
     protected tier:number = 0;
     protected enchantment:number = 0;
@@ -61,11 +63,11 @@ export class Item implements Clonable<Item>{
         this.type = itemType;
     }
 
+    /**
+     * @returns El mismo objeto, pues no se modifica una vez cargado
+     */
     clone(): Item {
-      let c = new Item(this.id, this.tier, this.enchantment, this.type, this.uniqueName, this.name);
-      c.renderUrl = this.renderUrl;
-
-      return c;
+      return this;
     }
 
     /**
@@ -144,6 +146,15 @@ export class Item implements Clonable<Item>{
      * @returns Un objeto de la clase Item con sus caracteristicas
      */
     public static getItem(id:number):Item{
+        const loadedItem:Item|undefined = Item.loadedItems.get(id);
+        if(loadedItem != undefined) return loadedItem;
+
+        const newItem:Item = Item.createItem(id);
+        Item.loadedItems.set(id, newItem);
+        return newItem;
+    }
+
+    private static createItem(id:number):Item{
         let item = ITEMS[id-1];
 
         if(!item){
