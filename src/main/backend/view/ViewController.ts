@@ -5,6 +5,7 @@
 /* eslint-disable prettier/prettier */
 
 import { BrowserWindow, ipcMain } from "electron";
+import type { IpcMainInvokeEvent } from "electron";
 import path from "path";
 import { ENTITY_CONTROLLER, PARTY_CONTROLLER, reloadEverything, SNAPSHOT_CONTROLLER, STATISTIC_CONTROLLER } from "../controllers/MainController";
 import { Player } from "../models/entities/Player";
@@ -12,6 +13,58 @@ import { APP_VERSION } from "../../index";
 import { ProgramTime } from "../models/ProgramTime";
 import { Shard } from "../models/damage/Shard";
 import { DamagePacket } from "../models/damage/DamagePacket";
+import { Spell } from "../models/damage/Spell";
+import type { PlayerAbilities, PlayerAbility } from "../../../preload/combat.types";
+
+/**
+ * Resume el daño y la curación de cada habilidad utilizada por un jugador de la party
+ * @param _event El evento de Electron
+ * @param name El nombre del jugador
+ * @returns El resumen por habilidad o undefined si el jugador no está en la party
+ */
+function getPlayerAbilities(_event:IpcMainInvokeEvent, name:string):PlayerAbilities|undefined{
+  const playerList:Array<Player> = PARTY_CONTROLLER.getPartyMemberFromName(name);
+  if(playerList.length == 0) return undefined;
+
+  const abilities:PlayerAbilities = {};
+  for(const shard of playerList[0].shardList){
+    for(const packet of shard.packetList){
+      if(packet.spellUsed.spellId == -1) continue;
+      addPacketToAbilities(abilities, packet);
+    }
+  }
+
+  return abilities;
+}
+
+/**
+ * Suma un paquete al resumen de su habilidad. La curación se guarda aparte y conserva su signo negativo
+ * @param abilities El resumen por habilidad que se está construyendo
+ * @param packet El paquete de daño o curación
+ */
+function addPacketToAbilities(abilities:PlayerAbilities, packet:DamagePacket):void{
+  const spell:Spell = packet.spellUsed;
+
+  if(!abilities[spell.uniqueName]){
+    abilities[spell.uniqueName] = {
+      localization: spell.spellLocalizations.getTranslation(),
+      urlIcon: spell.spellIcon,
+      ticks: 0,
+      damage: 0,
+      healingTicks: 0,
+      healing: 0,
+    };
+  }
+
+  const ability:PlayerAbility = abilities[spell.uniqueName];
+  if(packet.healing){
+    ability.healingTicks++;
+    ability.healing += packet.dmg;
+  }else{
+    ability.ticks++;
+    ability.damage += packet.dmg;
+  }
+}
 
 export class ViewController{
     private baseWindow:BrowserWindow;
@@ -105,38 +158,7 @@ export class ViewController{
         return player.muertes;
       })
 
-      ipcMain.handle("get-player-abilities", (_event, name)=>{
-        let playerList:Array<Player> = PARTY_CONTROLLER.getPartyMemberFromName(name);
-        if(playerList.length == 0) return;
-        let player:Player = playerList[0];
-
-        let result = {};
-
-        for(let shardId in player.shardList){
-          let shard = player.shardList[shardId];
-          for(let packetId in shard.packetList){
-            let packet:DamagePacket = shard.packetList[packetId];
-            let spellUsed = packet.spellUsed;
-
-            if(spellUsed.spellId == -1) continue;
-
-            if(!result[spellUsed.uniqueName]){
-              result[spellUsed.uniqueName] = {
-                "localization": spellUsed.spellLocalizations.getTranslation(),
-                "urlIcon": spellUsed.spellIcon,
-                "ticks": 0,
-                "damage": 0
-              }
-            }
-
-            let store = result[spellUsed.uniqueName];
-            store["ticks"]++;
-            store["damage"] += packet.dmg;
-          }
-        }
-
-        return result;
-      })
+      ipcMain.handle("get-player-abilities", getPlayerAbilities);
 
       ipcMain.handle("get-localplayer", (_event)=>{
         return PARTY_CONTROLLER.localPlayer?.getName();

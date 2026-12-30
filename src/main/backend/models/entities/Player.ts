@@ -15,6 +15,12 @@ import { Muerte } from '../damage/Muerte.js';
 export const GLOBAL_PULL_TIME = 4;
 
 /**
+ * Albion puede avisar dos veces de una misma caída, al derribar al jugador y al quedar inconsciente. Los avisos que
+ * lleguen en este margen se consideran la misma muerte
+ */
+export const DEATH_GROUPING_TIME_MS = 10000;
+
+/**
  * Clase Player, abstracción de un jugador que SÍ nos interesa por ejemplo, un miembro de la party.
  */
 export class Player extends RawPlayer implements Clonable<Player>{
@@ -184,7 +190,14 @@ export class Player extends RawPlayer implements Clonable<Player>{
     this.shardList = [];
   }
 
-  registrarMuerte(muerte:Muerte){
+  /**
+   * Registra una muerte, salvo que sea otro aviso de la última caída
+   * @param muerte La muerte a registrar
+   */
+  registrarMuerte(muerte:Muerte):void{
+    const ultimaMuerte:Muerte|undefined = this.muertes.at(-1);
+    if(ultimaMuerte && muerte.momento - ultimaMuerte.momento < DEATH_GROUPING_TIME_MS) return;
+
     this.muertes.push(muerte);
   }
 

@@ -188,15 +188,28 @@ function inspector(ui) {
 function abilityTable(result, resource) {
   if (!result) return emptyResource(resource, 'Datos de habilidades no disponibles.')
   // Main devuelve un diccionario por uniqueName, no un array ni una clase Spell.
-  // Orden visual descendente; los valores de daño se conservan tal como llegan.
-  const abilities = Object.entries(result).sort(([, a], [, b]) => b.damage - a.damage)
+  // La métrica elegida decide si se muestran los impactos de daño o los de curación.
+  const isHealing = metric === 'healing'
+  const abilities = []
+  for (const [uniqueName, ability] of Object.entries(result)) {
+    const ticks = isHealing ? ability.healingTicks : ability.ticks
+    const amount = isHealing ? healingMagnitude(ability.healing) : ability.damage
+    if (!ticks) continue
+    abilities.push({ name: ability.localization || uniqueName, urlIcon: ability.urlIcon, ticks, amount })
+  }
   if (!abilities.length)
-    return '<p class="skills-empty">Sin habilidades ni impactos registrados en esta sesión.</p>'
-  const rows = abilities.map(([uniqueName, ability]) => {
-    const name = ability.localization || uniqueName
-    return `<tr><td>${png(ability.urlIcon, name, name.slice(0, 1).toUpperCase(), 'skill-portrait')}</td><td>${esc(name)}</td><td>${exact(ability.ticks)}</td><td class="gold">${exact(ability.damage)}</td></tr>`
-  }).join('')
-  return `<div class="table-scroll"><table class="ability-table" aria-label="Daño por habilidad"><thead><tr><th><span class="sr-label">Icono</span></th><th>Habilidad</th><th>Impactos</th><th>Daño total</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    return `<p class="skills-empty">Sin habilidades de ${isHealing ? 'curación' : 'daño'} registradas en esta sesión.</p>`
+  abilities.sort(compareAbilitiesByAmount)
+
+  let rows = ''
+  for (const { name, urlIcon, ticks, amount } of abilities) {
+    rows += `<tr><td>${png(urlIcon, name, name.slice(0, 1).toUpperCase(), 'skill-portrait')}</td><td>${esc(name)}</td><td>${exact(ticks)}</td><td class="${isHealing ? 'green' : 'gold'}">${exact(amount)}</td></tr>`
+  }
+  return `<div class="table-scroll"><table class="ability-table" aria-label="${isHealing ? 'Curación' : 'Daño'} por habilidad"><thead><tr><th><span class="sr-label">Icono</span></th><th>Habilidad</th><th>Impactos</th><th>${isHealing ? 'Curación' : 'Daño'} total</th></tr></thead><tbody>${rows}</tbody></table></div>`
+}
+
+function compareAbilitiesByAmount(firstAbility, secondAbility) {
+  return secondAbility.amount - firstAbility.amount
 }
 
 function evolution(ui, history, deaths) {
@@ -210,7 +223,7 @@ function breakdown(ui) {
   const history = valueFor('history', ui.player)
   const deaths = valueFor('deaths', ui.player)
   const skills = valueFor('abilities', ui.player)
-  return `<div class="session-strip"><h3>Evolución · ${esc(ui.player)}</h3><span>DPS promedio</span></div>${evolution(ui, history, deaths)}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(ui.player)}</span><h3>Daño por habilidad <span class="muted small">· Sesión completa</span></h3></div></div>${abilityTable(skills, key('abilities', ui.player))}<p class="skills-note">Impactos corresponde a los ticks de daño registrados por el back-end.</p></section>`
+  return `<div class="session-strip"><h3>Evolución · ${esc(ui.player)}</h3><span>DPS promedio</span></div>${evolution(ui, history, deaths)}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(ui.player)}</span><h3>${metric === 'healing' ? 'Curación' : 'Daño'} por habilidad <span class="muted small">· Sesión completa</span></h3></div></div>${abilityTable(skills, key('abilities', ui.player))}<p class="skills-note">Impactos corresponde a los ticks de ${metric === 'healing' ? 'curación' : 'daño'} registrados por el back-end.</p></section>`
 }
 
 // Traducir muestras a coordenadas SVG. Las divisiones calculan posiciones y tamaños

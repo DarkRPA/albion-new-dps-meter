@@ -12,16 +12,20 @@ export class Muerte implements Clonable<Muerte>{
         this.causanteNombre = nombre;
     }
 
-    get causante(){
+    get momento():number{
+        return this.timestamp;
+    }
+
+    get causante():number{
         return this.causanteId;
     }
 
-    get nombre(){
+    get nombre():string{
         return this.causanteNombre;
     }
 
     clone(): Muerte {
-        let muerte = new Muerte(this.causanteId, this.causanteNombre);
+        const muerte = new Muerte(this.causanteId, this.causanteNombre);
         muerte.timestamp = this.timestamp;
         return muerte;
     }

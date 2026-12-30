@@ -17,7 +17,7 @@ import { SnapshotController } from './SnapshopController.js'
 import { Snapshot } from '../models/Snapshot.js'
 import { ProgramTime } from '../models/ProgramTime.js'
 import { DEFAULT_ITEM, Item } from '../models/inventory/Item.js'
-import { Spell } from '../models/damage/Spell.js'
+import { Spell, UNKNOWN_SPELL_ID } from '../models/damage/Spell.js'
 import { Muerte } from '../models/damage/Muerte.js'
 
 export let PARTY_CONTROLLER = new PartyController();
@@ -272,9 +272,9 @@ function leaveParty(event: AlbionEvent<typeof Events.PartyPlayerLeft>): void {
  */
 function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
   const { causerObjectId, healthChange, causingSpellIndex } = event.properties;
-  if (causerObjectId == undefined || healthChange == undefined || causingSpellIndex == undefined) return;
+  if (causerObjectId == undefined || healthChange == undefined) return;
 
-  hitEnemy(causerObjectId, healthChange, causingSpellIndex);
+  hitEnemy(causerObjectId, healthChange, causingSpellIndex ?? UNKNOWN_SPELL_ID);
 }
 
 /**
@@ -283,10 +283,10 @@ function onHealthUpdate(event: AlbionEvent<typeof Events.HealthUpdate>): void {
  */
 function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void {
   const { causerObjectIds, healthChanges, causingSpellIndexes } = event.properties;
-  if (causerObjectIds == undefined || healthChanges == undefined || causingSpellIndexes == undefined) return;
+  if (causerObjectIds == undefined || healthChanges == undefined) return;
 
   for (let i = 0; i < causerObjectIds.length; i++) {
-    hitEnemy(causerObjectIds[i], healthChanges[i], causingSpellIndexes[i]);
+    hitEnemy(causerObjectIds[i], healthChanges[i], causingSpellIndexes?.[i] ?? UNKNOWN_SPELL_ID);
   }
 }
 
@@ -294,6 +294,7 @@ function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void 
  * Funcion encargada de gestionar el evento de golpear a una entidad en el mundo.
  * @param causante El ID del mundo del causante
  * @param damage El Daño causado
+ * @param spellId El ID del hechizo utilizado
  * @returns void
  */
 function hitEnemy(causante:number, damage:number, spellId:number): void {
@@ -308,7 +309,7 @@ function hitEnemy(causante:number, damage:number, spellId:number): void {
     if(foundPartyPlayer.length == 0) return;
     foundPartyPlayer[0].setWorldId(rawPlayer[0].getWorldId());
 
-    hitEnemy(causante, damage, 0);
+    hitEnemy(causante, damage, spellId);
     return;
   }
 

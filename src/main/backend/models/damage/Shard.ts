@@ -2,7 +2,7 @@
 /* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { DamagePacket } from './DamagePacket.js'
-import { GLOBAL_PULL_TIME, Player } from '../entities/Player.js'
+import { Player } from '../entities/Player.js'
 import { Clonable } from '../Clonable.js'
 import { ProgramTime } from '../ProgramTime.js';
 
@@ -23,7 +23,6 @@ export class Shard implements Clonable<Shard> {
   lastPacket: DamagePacket | null = null
   finalDamage:number|undefined;
   finalHealing:number|undefined;
-  finalElapsedTime:number|undefined;
   shardStart: number = 0
   shardEnd: number = 0
 
@@ -45,7 +44,6 @@ export class Shard implements Clonable<Shard> {
 
     copy.finalDamage = this.finalDamage;
     copy. finalHealing = this.finalHealing;
-    copy.finalElapsedTime = this.finalElapsedTime;
     copy.shardStart = this.shardStart;
     copy.shardEnd = this.shardEnd;
 
@@ -115,28 +113,23 @@ export class Shard implements Clonable<Shard> {
     return this.getTotalDamage(true);
   }
 
+  /**
+   * Duración del shard en segundos. Nunca es menor que el tiempo mínimo de un pull, aunque el shard siga abierto,
+   * pues dos golpes casi simultáneos darían un DPS disparatado
+   * @returns Los segundos que ha durado el shard, 0 si está vacío
+   */
   getElapsedTime(): number {
-    if(this.shardEnd && this.finalElapsedTime){
-      return (this.finalElapsedTime < this.averageTimePerPull)?this.averageTimePerPull:this.finalElapsedTime;
-    }
+    if(this.packetList.length == 0) return 0;
 
-    let firstPacket = this.packetList[0]
-    let result = 0;
+    const firstPacket: DamagePacket = this.packetList[0];
+    const lastPacket: DamagePacket = this.packetList[this.packetList.length - 1];
+    const activeSeconds: number = (lastPacket.timestamp - firstPacket.timestamp) / 1000;
 
-    let firstTimestamp = firstPacket.timestamp;
-    let secondTimestamp = (this.packetList.length > 1)?this.packetList[this.packetList.length-1].timestamp:firstTimestamp+(GLOBAL_PULL_TIME*1000);
-
-    result = Math.abs((secondTimestamp - firstTimestamp)) / 1000;
-
-    if(this.shardEnd){
-      this.finalElapsedTime = result;
-    }
-
-    return result;
+    return Math.max(activeSeconds, this.averageTimePerPull);
   }
 
   getDPS(heal = false): number {
-    if (this.packetList.length <= 1) return 0
+    if (this.packetList.length == 0) return 0
     let result = 0;
 
     if(!heal){

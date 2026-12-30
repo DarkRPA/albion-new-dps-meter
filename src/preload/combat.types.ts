@@ -19,11 +19,16 @@ export interface PlayerDeath {
 }
 export type PlayerDeaths = PlayerDeath[];
 export interface PlayerAbility {
-  localization: string;
+  /** Ausente si la habilidad no está traducida. */
+  localization: string | undefined;
   urlIcon: string | null;
   /** Paquetes de daño registrados por main; no cuenta lanzamientos. */
   ticks: number;
   damage: number;
+  /** Paquetes de curación registrados por main. */
+  healingTicks: number;
+  /** Curación con signo negativo, igual que en el resumen del jugador. */
+  healing: number;
 }
 /** Resumen global indexado por el uniqueName de cada habilidad. */
 export type PlayerAbilities = Record<string, PlayerAbility>;
