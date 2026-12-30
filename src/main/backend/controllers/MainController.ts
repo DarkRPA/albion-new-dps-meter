@@ -12,6 +12,8 @@ import { StatisticController } from './StatisticController.js'
 import { Guid } from '../models/entities/Guid.js'
 import { RawPlayer } from '../models/entities/RawPlayer.js'
 import { ItemEntity } from '../models/entities/ItemEntity.js'
+import { ChangeController } from './ChangeController.js'
+import { FameRecorder } from './FameRecorder.js'
 import { SnapshotController } from './SnapshotController.js'
 import { Snapshot } from '../models/Snapshot.js'
 import { ProgramTime } from '../models/ProgramTime.js'
@@ -23,6 +25,7 @@ export let PARTY_CONTROLLER = new PartyController();
 export let ENTITY_CONTROLLER = new EntityController();
 export let STATISTIC_CONTROLLER = new StatisticController();
 export const SNAPSHOT_CONTROLLER = new SnapshotController();
+export const CHANGE_CONTROLLER = new ChangeController();
 const PROGRAM_TIME = ProgramTime.getInstance();
 
 /** Bonificación de fama de las cuentas premium */
@@ -40,6 +43,7 @@ const UNKNOWN_ATTACKER_NAME = "";
 export class NetworkListener {
   //La instancia de la ao-network
   private sniffer: AlbionSniffer | undefined;
+  private readonly fameRecorder: FameRecorder = FameRecorder.createFromEnvironment();
 
   /**
    * Punto de entrada del programa. Registra los listeners y empieza a capturar.
@@ -75,9 +79,14 @@ export class NetworkListener {
     sniffer.onEvent(Events.Unconcious, onUnconscious);
 
     sniffer.onEvent(Events.UpdateFame, obtainFame);
+    sniffer.onEvent(Events.UpdateFame, this.recordFame.bind(this));
     sniffer.onEvent(Events.UpdateReSpecPoints, obtainCrediFame);
 
     sniffer.onError(onSnifferError);
+  }
+
+  private recordFame(event: AlbionEvent<typeof Events.UpdateFame>): void {
+    this.fameRecorder.record(event.properties, event.parameters);
   }
 }
 
@@ -211,6 +220,16 @@ function onNewCharacter(event: AlbionEvent<typeof Events.NewCharacter>): void {
 
   ENTITY_CONTROLLER.addRawPlayer(rawPlayer);
   PARTY_CONTROLLER.updatePlayerFromRawData(rawPlayer);
+  registerAppearanceChange(rawPlayer);
+}
+
+/**
+ * Anota que han cambiado el arma o el mapa de un jugador, si es de la party
+ * @param rawPlayer El jugador visto en el mapa
+ */
+function registerAppearanceChange(rawPlayer: RawPlayer): void {
+  const partyMember: Player | undefined = PARTY_CONTROLLER.getPartyMemberFromRawPlayer(rawPlayer);
+  if (partyMember != undefined) CHANGE_CONTROLLER.registerPlayerChange(partyMember.getName(), "damage");
 }
 
 /**
@@ -236,6 +255,7 @@ function onEquipmentChanged(event: AlbionEvent<typeof Events.CharacterEquipmentC
   const players: Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerById(objectId);
   if (players.length == 0) return;
   players[0].inventory.updateEquipment(convertToEquipmentIds(equipment));
+  registerAppearanceChange(players[0]);
 }
 
 /**
@@ -352,6 +372,7 @@ function hitEnemy(causante:number, damage:number, spellId:number): void {
   const spell:Spell = Spell.getSpellFromID(spellId);
 
   player.addPacket(new DamagePacket(damage, playerWeapon, spell));
+  CHANGE_CONTROLLER.registerPlayerChange(player.getName(), "damage", "history", "abilities");
 }
 
 /**
@@ -373,6 +394,7 @@ function obtainFame(event: AlbionEvent<typeof Events.UpdateFame>): void {
   if (gainedFame == undefined) return;
 
   STATISTIC_CONTROLLER.addFame(isPremiumBonus ? gainedFame * PREMIUM_FAME_MULTIPLIER : gainedFame);
+  CHANGE_CONTROLLER.registerSessionChange("fame");
 }
 
 /**
@@ -384,6 +406,7 @@ function obtainCrediFame(event: AlbionEvent<typeof Events.UpdateReSpecPoints>): 
   if (gainedReSpecPoints == undefined) return;
 
   STATISTIC_CONTROLLER.addCrediFame(gainedReSpecPoints);
+  CHANGE_CONTROLLER.registerSessionChange("creditFame");
 }
 
 /**
@@ -461,6 +484,7 @@ function registerDeath(victimId: number | undefined, attackerId: number | undefi
   if (victim == undefined) return;
 
   victim.registrarMuerte(new Muerte(attackerId ?? UNKNOWN_ATTACKER_ID, attackerName ?? UNKNOWN_ATTACKER_NAME));
+  CHANGE_CONTROLLER.registerPlayerChange(victim.getName(), "deaths");
 }
 
 /**

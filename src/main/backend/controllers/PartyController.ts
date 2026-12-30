@@ -89,6 +89,21 @@ export class PartyController implements Clonable<PartyController>{
     }
 
     /**
+     * Reúne al jugador local y a los miembros de la party. Albion incluye al jugador local entre los miembros, pero sus
+     * daños solo se guardan en {@link localPlayer}
+     * @returns Los jugadores, sin repetir al jugador local
+     */
+    public getAllPlayers():Array<Player>{
+        if(this.localPlayer == undefined) return [...this.membersInParty];
+
+        const players:Array<Player> = [this.localPlayer];
+        for(const member of this.membersInParty){
+            if(!member.getGuid().equal(this.localPlayer.getGuid())) players.push(member);
+        }
+        return players;
+    }
+
+    /**
      * Método encargado de reiniciar el PartyController en caso de que el jugador local se salga de la party
      */
     public localPlayerLeftParty():void{
@@ -195,10 +210,7 @@ export class PartyController implements Clonable<PartyController>{
      * @param savedPartyController La party guardada. Sus shards pasan a esta, por lo que no debe reutilizarse
      */
     public restoreDamageFrom(savedPartyController:PartyController):void{
-        const currentPlayers:Array<Player> = [...this.membersInParty];
-        if(this.localPlayer) currentPlayers.push(this.localPlayer);
-
-        for(const player of currentPlayers){
+        for(const player of this.getAllPlayers()){
             const savedPlayer:Player|undefined = savedPartyController.getPlayerFromGuid(player.getGuid());
             if(savedPlayer != undefined) player.restoreDamageFrom(savedPlayer);
         }

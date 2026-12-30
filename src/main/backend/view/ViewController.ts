@@ -1,7 +1,11 @@
-import { BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { writeFile } from "node:fs/promises";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import path from "path";
-import { PARTY_CONTROLLER, reloadEverything, SNAPSHOT_CONTROLLER, STATISTIC_CONTROLLER } from "../controllers/MainController";
+import { ConfigController } from "../controllers/ConfigController";
+import { CHANGE_CONTROLLER, PARTY_CONTROLLER, reloadEverything, SNAPSHOT_CONTROLLER, STATISTIC_CONTROLLER } from "../controllers/MainController";
+import { NetworkController, RELEASE_PAGE_URL } from "../controllers/NetworkController";
+import { IConfig } from "../models/config/IConfig";
 import { Player } from "../models/entities/Player";
 import { APP_VERSION } from "../../index";
 import { ProgramTime } from "../models/ProgramTime";
@@ -9,7 +13,10 @@ import { DamagePacket } from "../models/damage/DamagePacket";
 import { Muerte } from "../models/damage/Muerte";
 import { Spell } from "../models/damage/Spell";
 import { DEFAULT_ITEM_RENDER_NOT_FOUND_ICON } from "../models/inventory/Item";
-import type { PlayerAbilities, PlayerAbility, PlayerDpsHistory, PlayerSummary } from "../../../preload/combat.types";
+import type { BossRecord, CombatDataChanged, PlayerAbilities, PlayerAbility, PlayerDpsHistory, PlayerSummary, UpdateStatus } from "../../../preload/combat.types";
+
+/** Cada cuánto se avisa a la interfaz de los datos que han cambiado */
+const CHANGE_NOTICE_INTERVAL_MS = 1000;
 
 /**
  * Clase encargada de la ventana: envía avisos a la interfaz y responde a sus consultas
@@ -37,6 +44,7 @@ export class ViewController{
         this.baseWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
 
         this.initalizeEvents();
+        setInterval(this.sendPendingChanges.bind(this), CHANGE_NOTICE_INTERVAL_MS);
     }
 
     private showWindow():void{
@@ -71,6 +79,32 @@ export class ViewController{
     }
 
     /**
+     * Avisa a la interfaz de los datos que han cambiado desde el último aviso, para que solo vuelva a pedir esos
+     */
+    sendPendingChanges():void{
+      const programTime:ProgramTime = ProgramTime.getInstance();
+      if(programTime.programStarted && !programTime.paused) CHANGE_CONTROLLER.registerSessionChange("time");
+
+      const changes:CombatDataChanged|undefined = CHANGE_CONTROLLER.takeChanges();
+      if(changes != undefined) this.sendToWindow("combat-data-changed", changes);
+    }
+
+    /**
+     * Guarda el historial de bosses en el archivo que elija el usuario
+     * @returns true si se ha guardado, false si el usuario ha cancelado
+     */
+    private async exportBossHistory():Promise<boolean>{
+      const chosenFile = await dialog.showSaveDialog(this.baseWindow, {
+        defaultPath: "bosses.json",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if(chosenFile.canceled) return false;
+
+      await writeFile(chosenFile.filePath, JSON.stringify(getBossHistory(), null, 2));
+      return true;
+    }
+
+    /**
      * Asocia cada consulta y cada acción de la interfaz con la función que la atiende
      */
     private initalizeEvents():void{
@@ -89,6 +123,14 @@ export class ViewController{
       ipcMain.handle("is-paused", isPaused);
       ipcMain.handle("is-boss-mode", isBossMode);
       ipcMain.handle("is-map-loaded", isMapLoaded);
+
+      ipcMain.handle("get-boss-history", getBossHistory);
+      ipcMain.handle("export-boss-history", this.exportBossHistory.bind(this));
+
+      ipcMain.handle("get-config", getConfig);
+      ipcMain.handle("update-config", updateConfig);
+      ipcMain.handle("get-update-status", getUpdateStatus);
+      ipcMain.handle("open-release-page", openReleasePage);
 
       ipcMain.on("pause", pauseSession);
       ipcMain.on("unpause", unpauseSession);
@@ -145,6 +187,32 @@ function resetSession():void{
 function changeBossMode(_event:IpcMainEvent, isActive:boolean):void{
   if(isActive) SNAPSHOT_CONTROLLER.startBossMode();
   else SNAPSHOT_CONTROLLER.finishBossMode();
+  CHANGE_CONTROLLER.registerSessionChange("bossHistory");
+}
+
+function getBossHistory():Array<BossRecord>{
+  return SNAPSHOT_CONTROLLER.bossHistory.getRecords();
+}
+
+function getConfig():IConfig{
+  return ConfigController.getInstance().getConfig();
+}
+
+function updateConfig(_event:IpcMainInvokeEvent, newConfig:Partial<IConfig>):void{
+  ConfigController.getInstance().updateConfig(newConfig);
+}
+
+/**
+ * Comprueba si hay una versión más reciente, salvo que el usuario lo haya desactivado
+ * @returns El resultado o undefined si está desactivado
+ */
+async function getUpdateStatus():Promise<UpdateStatus|undefined>{
+  if(!getConfig().checkForUpdates) return undefined;
+  return new NetworkController(APP_VERSION).getUpdateStatus();
+}
+
+function openReleasePage():Promise<void>{
+  return shell.openExternal(RELEASE_PAGE_URL);
 }
 
 /**

@@ -13,7 +13,7 @@ interface MessageListener {
   (message: SimulatedMessage): void
 }
 
-export const eventListeners: Map<number, MessageListener> = new Map()
+export const eventListeners: Map<number, Set<MessageListener>> = new Map()
 export const responseListeners: Map<number, MessageListener> = new Map()
 export const captureState: { startError: Error | undefined } = { startError: undefined }
 
@@ -22,7 +22,9 @@ export const captureState: { startError: Error | undefined } = { startError: und
  */
 export class AlbionSniffer {
   public onEvent(code: number, listener: MessageListener): void {
-    eventListeners.set(code, listener)
+    const listeners: Set<MessageListener> = eventListeners.get(code) ?? new Set()
+    listeners.add(listener)
+    eventListeners.set(code, listeners)
   }
 
   public onOperationResponse(code: number, listener: MessageListener): void {

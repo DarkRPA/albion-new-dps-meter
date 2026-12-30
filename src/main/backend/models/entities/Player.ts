@@ -199,7 +199,16 @@ export class Player extends RawPlayer implements Clonable<Player>{
     this.muertes.push(muerte);
   }
 
-  contarMuertes(){
-    return this.muertes.length;
+  /**
+   * Cuenta las muertes a partir de un momento
+   * @param sessionTime El momento de la sesión, en milisegundos
+   * @returns El número de muertes
+   */
+  countDeathsSince(sessionTime:number):number{
+    let deaths:number = 0;
+    for(const muerte of this.muertes){
+      if(muerte.momento >= sessionTime) deaths++;
+    }
+    return deaths;
   }
 }

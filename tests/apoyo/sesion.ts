@@ -3,6 +3,7 @@ import {
   ENTITY_CONTROLLER,
   NetworkListener,
   PARTY_CONTROLLER,
+  SNAPSHOT_CONTROLLER,
   STATISTIC_CONTROLLER
 } from '../../src/main/backend/controllers/MainController'
 import { ProgramTime } from '../../src/main/backend/models/ProgramTime'
@@ -54,9 +55,12 @@ export function startApplication(): void {
   windowState.isDestroyed = false
   captureState.startError = undefined
 
+  eventListeners.clear()
   ViewController.getInstance()
   new NetworkListener().init()
 
+  SNAPSHOT_CONTROLLER.finishBossMode()
+  SNAPSHOT_CONTROLLER.bossHistory.clear()
   PARTY_CONTROLLER.localPlayer = undefined
   PARTY_CONTROLLER.localPlayerLeftParty()
   ENTITY_CONTROLLER.reset()
@@ -81,7 +85,9 @@ export function emitEvent(
   properties: Record<string, unknown>,
   parameters: Map<number, unknown> = new Map()
 ): void {
-  eventListeners.get(code)!({ properties, parameters })
+  for (const listener of eventListeners.get(code)!) {
+    listener({ properties, parameters })
+  }
 }
 
 /** Simula la entrada del jugador local en un mapa */

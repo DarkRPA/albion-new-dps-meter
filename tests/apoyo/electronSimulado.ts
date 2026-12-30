@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
+import { tmpdir } from 'node:os'
+
 /**
  * Sustituto de Electron para las pruebas. Guarda los canales registrados y los mensajes enviados a la
  * ventana para poder consultarlos sin abrir ninguna.
@@ -17,6 +19,8 @@ export const registeredListeners: Map<string, ChannelListener> = new Map()
 export const sentMessages: Array<SentMessage> = []
 export const shownErrors: Array<string> = []
 export const windowState = { isDestroyed: false }
+/** Ruta que elige el usuario al guardar, undefined si cancela */
+export const saveDialogState: { filePath: string | undefined } = { filePath: undefined }
 
 export const ipcMain = {
   handle(channel: string, listener: ChannelListener): void {
@@ -49,7 +53,17 @@ export class BrowserWindow {
 export const dialog = {
   showErrorBox(title: string, content: string): void {
     shownErrors.push(`${title}\n${content}`)
+  },
+  async showSaveDialog(): Promise<{ canceled: boolean; filePath: string }> {
+    return {
+      canceled: saveDialogState.filePath == undefined,
+      filePath: saveDialogState.filePath ?? ''
+    }
   }
+}
+
+export const shell = {
+  async openExternal(): Promise<void> {}
 }
 
 function ignorePromiseCallbacks(): void {}
@@ -59,6 +73,9 @@ export const app = {
   disableHardwareAcceleration(): void {},
   on(): void {},
   quit(): void {},
+  getPath(): string {
+    return tmpdir()
+  },
   /** Nunca se completa: cada prueba arranca solo las partes que necesita */
   whenReady(): Promise<void> {
     return new Promise(ignorePromiseCallbacks)

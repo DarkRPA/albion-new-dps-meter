@@ -1,6 +1,8 @@
 /* eslint-disable prefer-const */
 import { Snapshot, SnapshotType } from "../models/Snapshot";
-import {reloadEverything } from "./MainController";
+import { ProgramTime } from "../models/ProgramTime";
+import { BossHistoryController } from "./BossHistoryController";
+import { PARTY_CONTROLLER, reloadEverything } from "./MainController";
 
 /**
  * Clase Snapshot controller, la clase encargada de gestionar todo lo relacionado con las snapshots
@@ -8,7 +10,9 @@ import {reloadEverything } from "./MainController";
  * TODO añadir el FileSystemController para funcionalidad con archivos
  */
 export class SnapshotController{
+  public readonly bossHistory:BossHistoryController = new BossHistoryController();
   private snapshots:Array<Snapshot> = [];
+  private bossStartedAt:number = 0;
 
   /**
    * Método encargado de buscar la snapshot de tipo NORMAL más reciente, usado para la funcionalidad del modo boss
@@ -64,6 +68,7 @@ export class SnapshotController{
    */
   public startBossMode():void{
     if(this.isBossModeActive()) return;
+    this.bossStartedAt = ProgramTime.getInstance().elapsedTime();
     this.startSnapshot(SnapshotType.NORMAL, true, true);
   }
 
@@ -76,12 +81,14 @@ export class SnapshotController{
   }
 
   /**
-   * Termina el modo boss: descarta los daños del boss y recupera los anteriores. La snapshot utilizada se elimina, pues
+   * Termina el modo boss: guarda el resumen del boss en el historial y recupera los daños anteriores. La snapshot utilizada se elimina, pues
    * ya no volverá a hacer falta y contiene una copia de todos los paquetes
    */
   public finishBossMode():void{
     const lastSnapshot:Snapshot|null = this.getLastNormalTypedSnapshot();
     if(lastSnapshot == null) return;
+
+    this.bossHistory.addRecord(PARTY_CONTROLLER.getAllPlayers(), this.bossStartedAt, ProgramTime.getInstance().elapsedTime());
 
     this.restartData(true);
     lastSnapshot.restore(true);

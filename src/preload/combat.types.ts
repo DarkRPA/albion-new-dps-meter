@@ -51,6 +51,30 @@ export interface PlayerDpsHistory {
   replace: boolean;
   points: Array<{ elapsedMs: number; averageDps: number }>;
 }
+/** Totales de un jugador durante un boss. La curación conserva su signo negativo. */
+export interface BossPlayer {
+  name: string;
+  damage: number;
+  dps: number;
+  healing: number;
+  hps: number;
+  deaths: number;
+}
+/** Resumen de un boss terminado. */
+export interface BossRecord {
+  id: number;
+  /** Fecha en la que terminó, en milisegundos desde 1970. */
+  finishedAt: number;
+  durationMs: number;
+  /** Ordenados de mayor a menor daño. */
+  players: BossPlayer[];
+}
+export interface UpdateStatus {
+  currentVersion: string;
+  /** Ausente si no se ha podido consultar. */
+  latestVersion: string | undefined;
+  isUpdateAvailable: boolean;
+}
 export type CombatDataArea =
   | "time"
   | "fame"
@@ -60,6 +84,7 @@ export type CombatDataArea =
   | "deaths"
   | "abilities"
   | "history"
+  | "bossHistory"
   | "controls";
 /** Aviso de invalidación: no incluye estadísticas ni jugadores completos. */
 export interface CombatDataChanged {

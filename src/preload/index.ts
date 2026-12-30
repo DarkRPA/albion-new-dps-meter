@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type { IConfig } from "../main/backend/models/config/IConfig";
 import type {
+  BossRecord,
   CombatDataChanged,
   MapLoaded,
   PlayerAbilities,
@@ -7,6 +9,7 @@ import type {
   PlayerDpsHistory,
   PlayerSummary,
   Unsubscribe,
+  UpdateStatus,
 } from "./combat.types";
 
 interface NoticeListener<T> {
@@ -99,6 +102,30 @@ export const mainApi = {
   },
   isBossMode(): Promise<boolean> {
     return ipcRenderer.invoke("is-boss-mode");
+  },
+
+  // Bosses terminados, primero el más reciente.
+  getBossHistory(): Promise<BossRecord[]> {
+    return ipcRenderer.invoke("get-boss-history");
+  },
+  /** Devuelve false si el usuario cancela. */
+  exportBossHistory(): Promise<boolean> {
+    return ipcRenderer.invoke("export-boss-history");
+  },
+
+  // Preferencias y versión de la aplicación.
+  getConfig(): Promise<IConfig> {
+    return ipcRenderer.invoke("get-config");
+  },
+  updateConfig(config: IConfig): Promise<void> {
+    return ipcRenderer.invoke("update-config", config);
+  },
+  /** Ausente si el usuario ha desactivado la comprobación. */
+  getUpdateStatus(): Promise<UpdateStatus | undefined> {
+    return ipcRenderer.invoke("get-update-status");
+  },
+  openReleasePage(): Promise<void> {
+    return ipcRenderer.invoke("open-release-page");
   },
 
   // Acciones del usuario.
