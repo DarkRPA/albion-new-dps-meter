@@ -4,7 +4,9 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 ## Estado actual (2026-12-30)
 
-- Rama de trabajo: `arreglos-revision`, creada desde `main`. Sin push ni pull request.
+- Rama de trabajo: `registro-combate`, creada desde `arreglos-revision`, que a su vez sale de `main`. Sin push ni pull request.
+- **En curso: bosses automáticos, daño recibido y rediseño del registro de combate.** El diseño aprobado está en
+  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hecho: bloque 0 (grabaciones).
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   mensajes inyectados en el sniffer. **Falta probarla dentro de Albion.**
@@ -32,7 +34,21 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - `NetworkController`: consulta la última release en GitHub. Se puede desactivar en Ajustes.
 - `FameRecorder`: grabadora de diagnóstico para M1.
 
+## Mazmorra simulada
+
+- `tests/datos/*.jsonl`: grabaciones de una avaloniana simulada. Cada línea es un mensaje de Albion y la última contiene los
+  totales del simulador, que son los que debe obtener el medidor.
+- `ALBION_REPLAY=tests/datos/avaloniana-boss.jsonl` abre la aplicación con esa grabación en vez de escuchar la red. Se
+  reproduce a velocidad real: el boss empieza en el minuto 1 y cae en el 6:18. En la otra, la primera muerte es en el 1:08.
+- `python3 scripts/grabarMazmorra.py` las vuelve a crear. Necesita `numpy` y el simulador en `entorno/`, que no está en git.
+  Usa la táctica por reglas. **No se utiliza la red neuronal**: no consiguió completar la mazmorra (decisión del usuario).
+- El simulador no genera fama ni demuestra que los paquetes reales lleguen igual.
+- `node scripts/generarDatosMobs.mts CARPETA` actualiza `mobs.json`. La carpeta debe tener `mobs.json` y `localization.json`
+  de https://github.com/ao-data/ao-bin-dumps. Hay que repetirlo cuando Albion se actualice, y después volver a grabar.
+
 ## Decisiones
+
+- El daño de cada boss se guarda aparte y no suma en la sesión (decisión del usuario).
 
 - Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`).
 - Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.

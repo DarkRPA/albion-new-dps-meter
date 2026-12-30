@@ -1,8 +1,10 @@
  
  
  
-import { AlbionSniffer, Events, Operations } from 'ao-network-revitalized'
+import { Events, Operations } from 'ao-network-revitalized'
 import type { AlbionEvent, AlbionOperationResponse, CharacterEquipment, PhotonValue, SnifferError } from 'ao-network-revitalized'
+import { createGameMessageSource } from '../capture/RecordedGame.js'
+import type { GameMessageSource } from '../capture/RecordedGame.js'
 import { Player } from '../models/entities/Player.js'
 import { DamagePacket } from '../models/damage/DamagePacket.js'
 import { ViewController } from '../view/ViewController.js'
@@ -42,7 +44,7 @@ const UNKNOWN_ATTACKER_NAME = "";
  */
 export class NetworkListener {
   //La instancia de la ao-network
-  private sniffer: AlbionSniffer | undefined;
+  private sniffer: GameMessageSource | undefined;
   private readonly fameRecorder: FameRecorder = FameRecorder.createFromEnvironment();
 
   /**
@@ -52,7 +54,7 @@ export class NetworkListener {
   public init(): void {
     if (this.sniffer != undefined) return;
 
-    this.sniffer = new AlbionSniffer();
+    this.sniffer = createGameMessageSource();
     this.registerListeners(this.sniffer);
     this.sniffer.start();
   }
@@ -61,7 +63,7 @@ export class NetworkListener {
    * Asocia cada mensaje de Albion Online con la función que lo gestiona
    * @param sniffer La instancia de ao-network
    */
-  private registerListeners(sniffer: AlbionSniffer): void {
+  private registerListeners(sniffer: GameMessageSource): void {
     sniffer.onOperationResponse(Operations.Join, onMapChange);
 
     sniffer.onEvent(Events.PartyJoined, enterToParty);

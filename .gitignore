@@ -8,3 +8,6 @@ out
 # Backups locales
 *.bak-*
 ~
+
+# Simulador de mazmorras, solo hace falta para volver a crear las grabaciones de tests/datos
+entorno/
