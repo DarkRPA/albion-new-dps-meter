@@ -12,7 +12,7 @@ export class SpellInstant implements Clonable<SpellInstant>{
     }
 
     clone(): SpellInstant {
-        let spell = new SpellInstant(this._spell.clone());
+        const spell = new SpellInstant(this._spell.clone());
         spell._execution = this._execution;
         return spell;
     }
@@ -21,7 +21,7 @@ export class SpellInstant implements Clonable<SpellInstant>{
         return this._execution;
     }
 
-    public get spell(){
+    public get spell():Spell{
         return this._spell;
     }
 }

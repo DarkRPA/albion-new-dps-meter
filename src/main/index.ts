@@ -1,4 +1,4 @@
-import { NetworkListerner } from './backend/controllers/MainController.js'
+import { NetworkListener } from './backend/controllers/MainController.js'
 import { ViewController } from './backend/view/ViewController.js'
 import { app, dialog } from 'electron'
 import { version } from "../../package.json";
@@ -23,7 +23,7 @@ app.commandLine.appendSwitch('disable-gpu-sandbox');
  */
 export function startNetworkCapture(): void {
   try {
-    new NetworkListerner().init();
+    new NetworkListener().init();
   } catch (error) {
     console.error(error);
     const reason: string = error instanceof Error ? error.message : String(error);

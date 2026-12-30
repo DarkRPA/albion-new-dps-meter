@@ -75,20 +75,38 @@ export class EntityController implements Clonable<EntityController>{
      * @returns Una lista con todas las coincidencias, puede estar vacia
      */
     public getRawPlayerById(id:number):Array<RawPlayer>{
-        return this.playerEntityList.filter((p)=>p.isWorldId(id));
+        const foundPlayers:Array<RawPlayer> = [];
+        for(const rawPlayer of this.playerEntityList){
+            if(rawPlayer.isWorldId(id)) foundPlayers.push(rawPlayer);
+        }
+        return foundPlayers;
     }
+
     /**
-     * Dado un ID itera la lista de usuario no relevantes hasta encontrar con el correcto, si no hay ninguno
+     * Dado un nombre itera la lista de usuario no relevantes hasta encontrar con el correcto, si no hay ninguno
      * la lista estará vacia
-     * @param id El id del usuario no relevante
+     * @param name El nombre del usuario no relevante
      * @returns Una lista con todas las coincidencias, puede estar vacia
      */
     public getRawPlayerByName(name:string):Array<RawPlayer>{
-        return this.playerEntityList.filter((p)=>p.getName() == name);
+        const foundPlayers:Array<RawPlayer> = [];
+        for(const rawPlayer of this.playerEntityList){
+            if(rawPlayer.getName() == name) foundPlayers.push(rawPlayer);
+        }
+        return foundPlayers;
     }
 
+    /**
+     * Dado un ID busca el objeto de equipamiento que lo tiene, si no hay ninguno la lista estará vacia
+     * @param id El ID del mundo del objeto
+     * @returns Una lista con todas las coincidencias, puede estar vacia
+     */
     public getEquipmentById(id:number):Array<ItemEntity>{
-        return this.equipmentEntityList.filter((p)=>p.isWorldId(id));
+        const foundItems:Array<ItemEntity> = [];
+        for(const item of this.equipmentEntityList){
+            if(item.isWorldId(id)) foundItems.push(item);
+        }
+        return foundItems;
     }
 
     public reset(){

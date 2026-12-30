@@ -1,14 +1,15 @@
 /** Propuesta pendiente de revisión; todos los valores los calcula main. */
-export type Unsubscribe = () => void;
+export interface Unsubscribe {
+  (): void;
+}
+export interface MapLoaded {
+  data: boolean;
+}
 export interface TimeRange {
   /** Incluido, en el reloj de sesión del back-end. */
   fromMs: number;
   /** Excluido, en el mismo reloj. */
   toMs: number;
-}
-export interface GroupTotals {
-  damage: number;
-  healing: number;
 }
 /** Totales de un jugador de la party. */
 export interface PlayerSummary {
@@ -56,7 +57,6 @@ export type CombatDataArea =
   | "creditFame"
   | "players"
   | "damage"
-  | "totals"
   | "deaths"
   | "abilities"
   | "history"

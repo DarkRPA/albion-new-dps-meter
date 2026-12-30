@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import {
   ENTITY_CONTROLLER,
-  NetworkListerner,
+  NetworkListener,
   PARTY_CONTROLLER,
   STATISTIC_CONTROLLER
 } from '../../src/main/backend/controllers/MainController'
@@ -55,7 +55,7 @@ export function startApplication(): void {
   captureState.startError = undefined
 
   ViewController.getInstance()
-  new NetworkListerner().init()
+  new NetworkListener().init()
 
   PARTY_CONTROLLER.localPlayer = undefined
   PARTY_CONTROLLER.localPlayerLeftParty()

@@ -9,7 +9,9 @@ export interface SimulatedMessage {
   parameters: Map<number, unknown>
 }
 
-type MessageListener = (message: SimulatedMessage) => void
+interface MessageListener {
+  (message: SimulatedMessage): void
+}
 
 export const eventListeners: Map<number, MessageListener> = new Map()
 export const responseListeners: Map<number, MessageListener> = new Map()

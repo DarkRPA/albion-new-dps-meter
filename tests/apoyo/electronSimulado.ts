@@ -3,7 +3,9 @@
  * Sustituto de Electron para las pruebas. Guarda los canales registrados y los mensajes enviados a la
  * ventana para poder consultarlos sin abrir ninguna.
  */
-type ChannelListener = (event: unknown, ...values: Array<unknown>) => unknown
+interface ChannelListener {
+  (event: unknown, ...values: Array<unknown>): unknown
+}
 
 export interface SentMessage {
   channel: string

@@ -25,9 +25,8 @@ export function createCombatDataController(
   // dirty e inFlight pueden ser true a la vez si llega un aviso mientras se consulta.
   const resources = new Map()
   const subscriptions = []
-  // El preload declara esta consulta, pero ViewController aún no tiene
-  // ipcMain.handle para ella. Mantener su recurso como no disponible.
-  const missingMethods = new Set(['getGroupTotals'])
+  // Consultas que el preload no ofrece; sus recursos quedan como no disponibles.
+  const missingMethods = new Set()
   // Cambia al reiniciar o cerrar. Las respuestas de la generación anterior
   // se descartan para que una petición antigua no restaure datos ya reiniciados.
   let generation = 0

@@ -170,7 +170,12 @@ export class PartyController implements Clonable<PartyController>{
     public getPartyMemberFromName(name:string):Array<Player>{
         if(this.localPlayer)
             if(this.localPlayer?.getName() == name) return [this.localPlayer];
-        return this.membersInParty.filter((s) => s.getName() == name);
+
+        const foundMembers:Array<Player> = [];
+        for(const member of this.membersInParty){
+            if(member.getName() == name) foundMembers.push(member);
+        }
+        return foundMembers;
     }
 
     /**

@@ -14,23 +14,23 @@ export abstract class Entity{
         this.map = map;
     }
 
-    isWorldId(id:number){
+    isWorldId(id:number):boolean{
         return this.worldId == id;
     }
 
-    getWorldId(){
+    getWorldId():number{
         return this.worldId;
     }
 
-    getWorldMap(){
+    getWorldMap():string{
         return this.map;
     }
 
-    setWorldId(id:number){
+    setWorldId(id:number):void{
         this.worldId = id;
     }
 
-    setWorldMap(map:string){
+    setWorldMap(map:string):void{
         this.map = map;
     }
 }

@@ -1,80 +1,119 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-empty-function */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type {
   CombatDataChanged,
-  GroupTotals,
+  MapLoaded,
   PlayerAbilities,
   PlayerDeaths,
   PlayerDpsHistory,
+  PlayerSummary,
   Unsubscribe,
 } from "./combat.types";
 
-function subscribe<T>(
-  channel: string,
-  callback: (data: T) => void,
-): Unsubscribe {
-  const listener = (_event: IpcRendererEvent, data: T): void => callback(data);
-  ipcRenderer.on(channel, listener);
-  return () => {
-    ipcRenderer.removeListener(channel, listener);
-  };
+interface NoticeListener<T> {
+  (data: T): void;
 }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
+/**
+ * Escucha los avisos que envía main por un canal
+ * @param channel El canal del aviso
+ * @param callback La función que recibe el contenido de cada aviso
+ * @returns Una función que deja de escuchar
+ */
+function subscribe<T>(
+  channel: string,
+  callback: NoticeListener<T>,
+): Unsubscribe {
+  function handleNotice(_event: IpcRendererEvent, data: T): void {
+    callback(data);
+  }
 
+  function unsubscribe(): void {
+    ipcRenderer.removeListener(channel, handleNotice);
+  }
+
+  ipcRenderer.on(channel, handleNotice);
+  return unsubscribe;
+}
+
+/** Funciones de main disponibles en la interfaz a través de window.mainApi */
 export const mainApi = {
-  onMapLoad: (callback: (data: any) => void): Unsubscribe =>
-    subscribe("mapa-cargado", callback),
-  getFame: () => ipcRenderer.invoke("get-fame"),
-  getCrediFame: () => ipcRenderer.invoke("get-credi-fame"),
-  getFamePerHour: () => ipcRenderer.invoke("get-fame-per-hour"),
-  getDamageAndDPS: (name: string) => ipcRenderer.invoke("get-damage", name),
-  onPlayerAdded: (callback: (data: any) => void): Unsubscribe =>
-    subscribe("player-added", callback),
-  onPlayerRemoved: (callback: (data: any) => void): Unsubscribe =>
-    subscribe("player-removed", callback),
-  onLocalPlayerLeave: (callback: (data: any) => void): Unsubscribe =>
-    subscribe("localplayer-leave", callback),
-  getPlayers: () => ipcRenderer.invoke("get-players"),
-  getLocalPlayer: () => ipcRenderer.invoke("get-localplayer"),
-  getProgramTiming: () => ipcRenderer.invoke("get-program-timing"),
-  isPaused: () => ipcRenderer.invoke("is-paused"),
-  sendReset: () => ipcRenderer.send("reset"),
-  sendPause: () => ipcRenderer.send("pause"),
-  sendUnpause: () => ipcRenderer.send("unpause"),
-  onGetVersion: (callback: (data: any) => void): Unsubscribe =>
-    subscribe("version", callback),
-  sendBossMode: (active: boolean) => ipcRenderer.send("boss-mode", active),
+  // Avisos de main.
+  onMapLoad(callback: NoticeListener<MapLoaded>): Unsubscribe {
+    return subscribe("mapa-cargado", callback);
+  },
+  onPlayerAdded(callback: NoticeListener<string>): Unsubscribe {
+    return subscribe("player-added", callback);
+  },
+  onPlayerRemoved(callback: NoticeListener<string>): Unsubscribe {
+    return subscribe("player-removed", callback);
+  },
+  onLocalPlayerLeave(callback: NoticeListener<boolean>): Unsubscribe {
+    return subscribe("localplayer-leave", callback);
+  },
+  /** Aviso de QUÉ ha cambiado, sin enviar el contenido del recurso. */
+  onCombatDataChanged(callback: NoticeListener<CombatDataChanged>): Unsubscribe {
+    return subscribe("combat-data-changed", callback);
+  },
 
-  // Estado: al iniciar o cambiar controles, no al dibujar.
-  isMapLoaded: (): Promise<boolean> => ipcRenderer.invoke("is-map-loaded"),
-  isBossMode: (): Promise<boolean> => ipcRenderer.invoke("is-boss-mode"),
-
-  // Solo mientras el resumen del grupo está visible.
-  getGroupTotals: (): Promise<GroupTotals | null> =>
-    ipcRenderer.invoke("get-group-totals"),
+  // Datos de la sesión.
+  getFame(): Promise<number> {
+    return ipcRenderer.invoke("get-fame");
+  },
+  getCrediFame(): Promise<number> {
+    return ipcRenderer.invoke("get-credi-fame");
+  },
+  getFamePerHour(): Promise<number> {
+    return ipcRenderer.invoke("get-fame-per-hour");
+  },
+  getProgramTiming(): Promise<number> {
+    return ipcRenderer.invoke("get-program-timing");
+  },
+  getPlayers(): Promise<string[]> {
+    return ipcRenderer.invoke("get-players");
+  },
+  getLocalPlayer(): Promise<string | undefined> {
+    return ipcRenderer.invoke("get-localplayer");
+  },
+  getDamageAndDPS(name: string): Promise<PlayerSummary | undefined> {
+    return ipcRenderer.invoke("get-damage", name);
+  },
 
   // Solo para el jugador seleccionado en Vista avanzada.
-  getPlayerDeaths: (name: string): Promise<PlayerDeaths | undefined> =>
-    ipcRenderer.invoke("get-player-deaths", name),
-  getPlayerDpsHistory: (
-    name: string,
-    cursor?: string,
-  ): Promise<PlayerDpsHistory | null> =>
-    ipcRenderer.invoke("get-player-dps-history", name, cursor),
-  // Resumen global del jugador; no admite selección temporal.
-  getPlayerAbilities: (name: string): Promise<PlayerAbilities | undefined> =>
-    ipcRenderer.invoke("get-player-abilities", name),
+  getPlayerDeaths(name: string): Promise<PlayerDeaths | undefined> {
+    return ipcRenderer.invoke("get-player-deaths", name);
+  },
+  getPlayerDpsHistory(name: string, cursor?: string): Promise<PlayerDpsHistory | undefined> {
+    return ipcRenderer.invoke("get-player-dps-history", name, cursor);
+  },
+  /** Resumen global del jugador; no admite selección temporal. */
+  getPlayerAbilities(name: string): Promise<PlayerAbilities | undefined> {
+    return ipcRenderer.invoke("get-player-abilities", name);
+  },
 
-  // Aviso de QUÉ ha cambiado, sin enviar el contenido del recurso.
-  onCombatDataChanged: (
-    callback: (data: CombatDataChanged) => void,
-  ): Unsubscribe => subscribe("combat-data-changed", callback),
+  // Estado: al iniciar o cambiar controles, no al dibujar.
+  isPaused(): Promise<boolean> {
+    return ipcRenderer.invoke("is-paused");
+  },
+  isMapLoaded(): Promise<boolean> {
+    return ipcRenderer.invoke("is-map-loaded");
+  },
+  isBossMode(): Promise<boolean> {
+    return ipcRenderer.invoke("is-boss-mode");
+  },
+
+  // Acciones del usuario.
+  sendReset(): void {
+    ipcRenderer.send("reset");
+  },
+  sendPause(): void {
+    ipcRenderer.send("pause");
+  },
+  sendUnpause(): void {
+    ipcRenderer.send("unpause");
+  },
+  sendBossMode(active: boolean): void {
+    ipcRenderer.send("boss-mode", active);
+  },
 };
 
 contextBridge.exposeInMainWorld("mainApi", mainApi);

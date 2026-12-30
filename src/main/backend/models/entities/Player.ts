@@ -1,9 +1,9 @@
-/* eslint-disable prettier/prettier */
+ 
 /* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 /* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 /* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-wrapper-object-types */
+ 
 import { Shard } from '../damage/Shard.js'
 import { DamagePacket } from '../damage/DamagePacket.js'
 import { RawPlayer } from './RawPlayer.js';
@@ -64,29 +64,6 @@ export class Player extends RawPlayer implements Clonable<Player>{
     p.isLocalPlayer = this.isLocalPlayer;
 
     return p;
-  }
-
-  /**
-   * ! Método de prueba, no debe utilizarse !
-   */
-  private addRandomPacket() {
-  //  this.addPacket(new DamagePacket(Math.floor(Math.random() * 100)))
-  }
-
-  /**
-   * ! Método de prueba, no debe utilizarse. !
-   */
-  startTest() {
-    setInterval(() => {
-      this.addRandomPacket()
-      this.addRandomPacket()
-      this.addRandomPacket()
-      this.addRandomPacket()
-      this.addRandomPacket()
-      this.addRandomPacket()
-      this.addRandomPacket()
-
-    }, Math.random() * 30)
   }
 
   /**

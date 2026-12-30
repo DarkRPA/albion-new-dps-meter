@@ -1,6 +1,6 @@
-/* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/explicit-function-return-type */
-/* eslint-disable prefer-const */
+ 
+ 
+ 
 import { AlbionSniffer, Events, Operations } from 'ao-network-revitalized'
 import type { AlbionEvent, AlbionOperationResponse, CharacterEquipment, PhotonValue, SnifferError } from 'ao-network-revitalized'
 import { Player } from '../models/entities/Player.js'
@@ -12,7 +12,7 @@ import { StatisticController } from './StatisticController.js'
 import { Guid } from '../models/entities/Guid.js'
 import { RawPlayer } from '../models/entities/RawPlayer.js'
 import { ItemEntity } from '../models/entities/ItemEntity.js'
-import { SnapshotController } from './SnapshopController.js'
+import { SnapshotController } from './SnapshotController.js'
 import { Snapshot } from '../models/Snapshot.js'
 import { ProgramTime } from '../models/ProgramTime.js'
 import { DEFAULT_ITEM, Item } from '../models/inventory/Item.js'
@@ -37,7 +37,7 @@ const UNKNOWN_ATTACKER_NAME = "";
  * Clase NetworkListener, se encarga de inicializar el servicio de escucha del paquete ao-network-revitalized
  * y maneja los eventos que vamos recibiendo por parte de Albion Online
  */
-export class NetworkListerner {
+export class NetworkListener {
   //La instancia de la ao-network
   private sniffer: AlbionSniffer | undefined;
 
