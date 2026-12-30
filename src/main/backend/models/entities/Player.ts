@@ -166,6 +166,8 @@ export class Player extends RawPlayer implements Clonable<Player>{
       result += shard.getElapsedTime();
     }
 
+    if(result == 0) return 0;
+
     let totalDPS = 0;
 
     if(!heal){

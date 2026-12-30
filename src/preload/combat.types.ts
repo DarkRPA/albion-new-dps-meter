@@ -10,6 +10,17 @@ export interface GroupTotals {
   damage: number;
   healing: number;
 }
+/** Totales de un jugador de la party. */
+export interface PlayerSummary {
+  damage: number;
+  /** Curación con signo negativo. */
+  healing: number;
+  dps: number;
+  hps: number;
+  /** Si el jugador se ha visto en el mapa actual del jugador local. */
+  idFound: boolean;
+  weaponImage: string;
+}
 /** Campos propios de Muerte que Electron serializa; no incluye métodos ni getters. */
 export interface PlayerDeath {
   /** Milisegundos del reloj de sesión de ProgramTime. */

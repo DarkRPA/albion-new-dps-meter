@@ -18,12 +18,9 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
   // dirty e inFlight pueden ser true a la vez si llega un aviso mientras se consulta.
   const resources = new Map()
   const subscriptions = []
-  // El preload declara estas consultas, pero ViewController aún no tiene
-  // ipcMain.handle para ellas. Mantener sus recursos como no disponibles.
-  const missingMethods = new Set([
-    'isBossMode',
-    'getGroupTotals',
-  ])
+  // El preload declara esta consulta, pero ViewController aún no tiene
+  // ipcMain.handle para ella. Mantener su recurso como no disponible.
+  const missingMethods = new Set(['getGroupTotals'])
   // Cambia al reiniciar o cerrar. Las respuestas de la generación anterior
   // se descartan para que una petición antigua no restaure datos ya reiniciados.
   let generation = 0
@@ -199,6 +196,22 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
     onChange('mapReady')
   }
 
+  function handleMapLoaded() {
+    activateMap()
+    return invalidate({ areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'controls'] })
+  }
+
+  // El mapa puede haberse cargado antes de que esta ventana escuchara mapa-cargado.
+  async function checkIfMapIsLoaded() {
+    if (typeof api.isMapLoaded !== 'function') return
+    try {
+      const isMapLoaded = await api.isMapLoaded()
+      if (isMapLoaded && !ui.mapReady) await handleMapLoaded()
+    } catch (error) {
+      onError('mapReady', error)
+    }
+  }
+
   function subscribe(method, callback) {
     if (typeof api[method] !== 'function') return
     const unsubscribe = api[method](callback)
@@ -206,15 +219,13 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
   }
 
   // Instalar los avisos una sola vez. Registrar recursos no desbloquea el medidor:
-  // refresh espera a que mapa-cargado confirme el cambio de zona.
+  // refresh espera a que mapa-cargado o isMapLoaded confirmen el cambio de zona.
   function start() {
     if (started || disposed) return
     started = true
     ensureDemandedResources()
     subscribe('onMapLoad', (payload) => {
-      if (payload?.data !== true) return
-      activateMap()
-      invalidate({ areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'controls'] })
+      if (payload?.data === true) handleMapLoaded()
     })
     // Los eventos envían el nombre; la lista y las estadísticas vienen de sus getters.
     subscribe('onPlayerAdded', (playerName) =>
@@ -222,8 +233,7 @@ export function createCombatDataController(api, { onChange = () => {}, onError =
     )
     subscribe('onPlayerRemoved', () => invalidate({ areas: ['players', 'localPlayer'] }))
     subscribe('onLocalPlayerLeave', () => invalidate({ areas: ['players', 'localPlayer'] }))
-    // is-map-loaded está registrado con ipcMain.on y no responde a invoke.
-    // Hasta que exista su handle, solo mapa-cargado confirma el cambio de zona.
+    checkIfMapIsLoaded()
   }
 
   return {

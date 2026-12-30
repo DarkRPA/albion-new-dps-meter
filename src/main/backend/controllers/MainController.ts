@@ -178,9 +178,7 @@ function enterToParty(event: AlbionEvent<typeof Events.PartyJoined>): void {
     const guid: Guid = currentGuids[i];
     if (PARTY_CONTROLLER.isPlayerInParty(guid)) continue;
 
-    const player: Player = new Player(0, "", memberNames[i], guid);
-    PARTY_CONTROLLER.addPlayerToParty(player);
-    ViewController.instance.sendPlayerAdded(player);
+    addPartyMember(memberNames[i], guid);
   }
 }
 
@@ -248,19 +246,21 @@ function playerJoinParty(event: AlbionEvent<typeof Events.PartyPlayerJoined>): v
   const { playerGuid, playerName } = event.properties;
   if (playerGuid == undefined || playerName == undefined) return;
 
-  const guid: Guid = createGuid(playerGuid);
-  const players: Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerByName(playerName);
-  let player: Player;
+  addPartyMember(playerName, createGuid(playerGuid));
+}
 
-  if(players.length > 0){
-    const rawPlayer: RawPlayer = players[0];
-    player = new Player(rawPlayer.getWorldId(), rawPlayer.getWorldMap(), playerName, guid);
-    player.inventory.setEquipment(rawPlayer.inventory.getEquipment());
-  }else{
-    player = new Player(0, "", playerName, guid);
-  }
-
+/**
+ * Añade un jugador a la party y avisa a la vista. Si ya se había visto en el mapa, aprovecha sus datos
+ * @param name El nombre del jugador
+ * @param guid El {@link Guid} del jugador
+ */
+function addPartyMember(name: string, guid: Guid): void {
+  const player: Player = new Player(0, "", name, guid);
   PARTY_CONTROLLER.addPlayerToParty(player);
+
+  const rawPlayer: RawPlayer | undefined = ENTITY_CONTROLLER.getRawPlayerByName(name)[0];
+  if (rawPlayer != undefined) PARTY_CONTROLLER.updatePlayerFromRawData(rawPlayer);
+
   ViewController.instance.sendPlayerAdded(player);
 }
 
@@ -325,6 +325,8 @@ function findPartyMemberByWorldId(worldId: number): Player | undefined {
   if (player == undefined) return undefined;
 
   player.setWorldId(worldId);
+  // Si actúa cerca del jugador local, está en su mismo mapa
+  player.setWorldMap(PARTY_CONTROLLER.localPlayer?.getWorldMap() || "");
   // Si por temas de albion el equipamiento del jugador no ha llegado se lo reiniciamos desde los datos que hemos recibido en NewCharacter
   if (player.inventory.getEquipment().mainWeapon == undefined) {
     player.inventory = rawPlayers[0].inventory;

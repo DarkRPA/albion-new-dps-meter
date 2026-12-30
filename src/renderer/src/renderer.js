@@ -45,15 +45,25 @@ const key = (area, name) => data.playerKey(area, name)
 const valueFor = (area, name) => data.read(key(area, name))
 
 let metric = 'damage'
-let legacyBossRequested = false // Estado visual del último comando cuando main aún no expone isBossMode.
+let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let scheduled = false
 let noticeTimer
 let pollTimer
 let graphObserver
 
+// Último HTML escrito en cada elemento. No sirve comparar con innerHTML: el navegador
+// lo normaliza y nunca coincide, así que se reconstruiría todo en cada refresco.
+const lastWrittenHtml = new WeakMap()
+
+function writeHtml(element, html) {
+  if (lastWrittenHtml.get(element) === html) return
+  element.innerHTML = html
+  lastWrittenHtml.set(element, html)
+}
+
 function put(id, html) {
   const element = node(id)
-  if (element && element.innerHTML !== html) element.innerHTML = html
+  if (element) writeHtml(element, html)
 }
 
 function feedback(text) {
@@ -245,7 +255,7 @@ function drawGraph() {
   if (!finite(endMs) || endMs < 0) {
     svg.innerHTML = ''
     plot.querySelector('.y-labels').innerHTML = ''
-    plot.querySelector('.graph-targets').innerHTML = ''
+    writeHtml(plot.querySelector('.graph-targets'), '')
     plot.parentElement.querySelector('.evolution-axis').textContent = 'Esperando tiempo de sesión…'
     return
   }
@@ -280,7 +290,7 @@ function drawGraph() {
       )
       .join('')
   const targetNode = plot.querySelector('.graph-targets')
-  if (targetNode.innerHTML !== targets) targetNode.innerHTML = targets
+  writeHtml(targetNode, targets)
   plot.parentElement.querySelector('.evolution-axis').innerHTML = [
     0,
     endMs / 3,

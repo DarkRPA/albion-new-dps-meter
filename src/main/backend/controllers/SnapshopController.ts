@@ -60,11 +60,19 @@ export class SnapshotController{
    */
 
   /**
-   * Hace una snapshot pero de tipo normal
-   * @returns Una snapshot de tipo normal
+   * Empieza el modo boss: guarda los daños actuales y los pone a cero. No hace nada si ya estaba activo
    */
-  public makeNormalSnapshotShallowCopy():Snapshot{
-    return this.startSnapshot(SnapshotType.NORMAL, true, true);
+  public startBossMode():void{
+    if(this.isBossModeActive()) return;
+    this.startSnapshot(SnapshotType.NORMAL, true, true);
+  }
+
+  /**
+   * El modo boss está activo mientras haya unos daños guardados pendientes de restaurar
+   * @returns true si está activo
+   */
+  public isBossModeActive():boolean{
+    return this.getLastNormalTypedSnapshot() != null;
   }
 
   /**

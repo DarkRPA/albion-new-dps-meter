@@ -128,6 +128,16 @@ export class PartyController implements Clonable<PartyController>{
     }
 
     /**
+     * Comprueba si un miembro de la party se ha visto en el mapa en el que está el jugador local
+     * @param player El miembro de la party
+     * @returns true si están en el mismo mapa
+     */
+    public isInLocalPlayerMap(player:Player):boolean{
+        if(this.localPlayer == undefined) return false;
+        return player.getWorldMap() == this.localPlayer.getWorldMap();
+    }
+
+    /**
      * Retira de la party a los miembros que no estén en la lista proporcionada
      * @param currentGuids Los {@link Guid} de los miembros actuales
      * @returns Los jugadores retirados

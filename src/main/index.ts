@@ -1,8 +1,6 @@
-/* eslint-disable prefer-const */
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { NetworkListerner } from './backend/controllers/MainController.js'
 import { ViewController } from './backend/view/ViewController.js'
-import { app } from 'electron'
+import { app, dialog } from 'electron'
 import { version } from "../../package.json";
 
 
@@ -19,8 +17,27 @@ app.commandLine.appendSwitch('disable-gpu-compositing');
 app.commandLine.appendSwitch('disable-gpu-rasterization');
 app.commandLine.appendSwitch('disable-gpu-sandbox');
 
-app.whenReady().then(() => {
+/**
+ * Empieza a escuchar la red. Si no se puede, explica al usuario qué debe revisar, pues sin captura el medidor
+ * se quedaría esperando un cambio de mapa que nunca llegaría
+ */
+export function startNetworkCapture(): void {
+  try {
+    new NetworkListerner().init();
+  } catch (error) {
+    console.error(error);
+    const reason: string = error instanceof Error ? error.message : String(error);
+    dialog.showErrorBox(
+      'No se puede escuchar la red',
+      'Comprueba que libpcap (Linux) o Npcap (Windows) está instalado y que la aplicación tiene permisos de captura.\n\n' +
+      `Detalle: ${reason}`
+    );
+  }
+}
+
+function startApplication(): void {
   ViewController.getInstance();
-  let networkListener = new NetworkListerner();
-  networkListener.init();
-})
+  startNetworkCapture();
+}
+
+app.whenReady().then(startApplication);
