@@ -12,7 +12,6 @@ import { StatisticController } from './StatisticController.js'
 import { Guid } from '../models/entities/Guid.js'
 import { RawPlayer } from '../models/entities/RawPlayer.js'
 import { ItemEntity } from '../models/entities/ItemEntity.js'
-import { Inventory } from '../models/inventory/Inventory.js'
 import { SnapshotController } from './SnapshopController.js'
 import { Snapshot } from '../models/Snapshot.js'
 import { ProgramTime } from '../models/ProgramTime.js'
@@ -124,6 +123,20 @@ function convertToEquipmentIds(equipment: CharacterEquipment): Array<number> {
 }
 
 /**
+ * Traduce los ID's de mundo del equipamiento a ID's de objeto. Cada uno conserva su posición, que indica el hueco
+ * @param equipmentWorldIds Los ID's de mundo, 0 en los huecos vacíos
+ * @returns Los ID's de los objetos, 0 en los huecos vacíos y undefined en los objetos que aún no conocemos
+ */
+function convertWorldIdsToItemIds(equipmentWorldIds: Array<number>): Array<number | undefined> {
+  const itemIds: Array<number | undefined> = [];
+  for (const worldId of equipmentWorldIds) {
+    const foundItems: Array<ItemEntity> = ENTITY_CONTROLLER.getEquipmentById(worldId);
+    itemIds.push(worldId == 0 ? 0 : foundItems[0]?.itemId);
+  }
+  return itemIds;
+}
+
+/**
  * Lee una lista de números de un parámetro al que ao-network todavía no da nombre
  * @param value El valor del parámetro
  * @returns Los números de la lista, vacía si el parámetro falta o no es una lista
@@ -151,9 +164,18 @@ function enterToParty(event: AlbionEvent<typeof Events.PartyJoined>): void {
     PARTY_CONTROLLER.isInParty = true;
   }
 
+  const currentGuids: Array<Guid> = [];
+  for (const memberGuid of memberGuids) {
+    currentGuids.push(createGuid(memberGuid));
+  }
+
+  for (const removedPlayer of PARTY_CONTROLLER.removeMissingMembers(currentGuids)) {
+    ViewController.instance.sendPlayerRemoved(removedPlayer);
+  }
+
   //Iteramos cada jugador en la party, cada GUID corresponde al nombre que ocupa su misma posición
-  for (let i = 0; i < memberNames.length; i++) {
-    const guid: Guid = createGuid(memberGuids[i]);
+  for (let i = 0; i < memberNames.length && i < currentGuids.length; i++) {
+    const guid: Guid = currentGuids[i];
     if (PARTY_CONTROLLER.isPlayerInParty(guid)) continue;
 
     const player: Player = new Player(0, "", memberNames[i], guid);
@@ -167,14 +189,13 @@ function enterToParty(event: AlbionEvent<typeof Events.PartyJoined>): void {
  */
 export function reloadEverything(shallow:boolean = false):void{
   //Si es shallow, significa que solo borraremos los daños, lo demás lo dejaremos intacto
-  console.log("REINICIA TODO");
   if(shallow){
     PARTY_CONTROLLER.restartDamage();
     return;
   }
-  STATISTIC_CONTROLLER.totalFame = 0;
+  STATISTIC_CONTROLLER.restart();
   PROGRAM_TIME.resetTimings();
-  PARTY_CONTROLLER.restartDamage();
+  PARTY_CONTROLLER.restartCombatHistory();
 }
 
 /**
@@ -291,6 +312,28 @@ function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void 
 }
 
 /**
+ * Busca al miembro de la party que tiene un ID en el mapa actual y le actualiza el ID si ha cambiado. No basta con el ID
+ * guardado en la party: si el miembro está en otro mapa, ese ID puede ser ahora de otro jugador
+ * @param worldId El ID del mundo recibido en un evento
+ * @returns El miembro de la party o undefined si ese ID no es de ninguno
+ */
+function findPartyMemberByWorldId(worldId: number): Player | undefined {
+  const rawPlayers: Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerById(worldId);
+  if (rawPlayers.length == 0) return undefined;
+
+  const player: Player | undefined = PARTY_CONTROLLER.getPartyMemberFromRawPlayer(rawPlayers[0]);
+  if (player == undefined) return undefined;
+
+  player.setWorldId(worldId);
+  // Si por temas de albion el equipamiento del jugador no ha llegado se lo reiniciamos desde los datos que hemos recibido en NewCharacter
+  if (player.inventory.getEquipment().mainWeapon == undefined) {
+    player.inventory = rawPlayers[0].inventory;
+  }
+
+  return player;
+}
+
+/**
  * Funcion encargada de gestionar el evento de golpear a una entidad en el mundo.
  * @param causante El ID del mundo del causante
  * @param damage El Daño causado
@@ -299,47 +342,23 @@ function onHealthUpdates(event: AlbionEvent<typeof Events.HealthUpdates>): void 
  */
 function hitEnemy(causante:number, damage:number, spellId:number): void {
   if(!PROGRAM_TIME.programStarted || PROGRAM_TIME.paused) return;
-  let players:Array<Player> = PARTY_CONTROLLER.getPartyMemberfromID(causante);
-  let rawPlayer:Array<RawPlayer> = ENTITY_CONTROLLER.getRawPlayerById(causante);
-  if(rawPlayer.length == 0) return;
 
-  if (players.length <= 0) {
-    //Intentamos encontrar a ver si tenemos su ID en el controlador de entidades
-    let foundPartyPlayer:Array<Player> = PARTY_CONTROLLER.getPartyMemberFromName(rawPlayer[0].getName());
-    if(foundPartyPlayer.length == 0) return;
-    foundPartyPlayer[0].setWorldId(rawPlayer[0].getWorldId());
+  const player:Player|undefined = findPartyMemberByWorldId(causante);
+  if(player == undefined) return;
 
-    hitEnemy(causante, damage, spellId);
-    return;
-  }
+  const playerWeapon:Item = player.inventory.getEquipment().mainWeapon ?? Item.getItem(DEFAULT_ITEM);
+  const spell:Spell = Spell.getSpellFromID(spellId);
 
-  let player = players[0];
-
-  // Si por temas de albion el equipamiento del jugador no ha llegado se lo reiniciamos desde los datos que hemos recibido en el paquete 29
-  if(player.inventory.getEquipment().mainWeapon == undefined){
-    player.inventory = rawPlayer[0].inventory;
-  }
-
-  let playerWeapon:Item|undefined = player.inventory.getEquipment().mainWeapon;
-  
-  if(!playerWeapon){
-    playerWeapon = Item.getItem(DEFAULT_ITEM);
-  }
-
-  let spell:Spell = Spell.getSpellFromID(spellId);
-
-  let paquete = new DamagePacket(damage, playerWeapon, spell)
-  player.addPacket(paquete)
-
-  //player.addDamage(damage*-1);
+  player.addPacket(new DamagePacket(damage, playerWeapon, spell));
 }
 
 /**
  * Metodo encargado de gestionar el evento partyDisbanded
  * y de eliminar a todos los miembros de la party pues en principio ya no estamos en ninguna party
  */
-function partyDisbanded(){
-  PARTY_CONTROLLER.membersInParty = [];
+function partyDisbanded(): void {
+  PARTY_CONTROLLER.localPlayerLeftParty();
+  ViewController.instance.sendLocalPlayerLeft();
 }
 
 /**
@@ -395,15 +414,8 @@ function onMapChange(response: AlbionOperationResponse<typeof Operations.Join>):
   }
 
   const equipmentWorldIds: Array<number> = readNumberList(response.parameters.get(JOIN_EQUIPMENT_KEY));
-  const equippedItems: Array<ItemEntity> = [];
-  for (const worldId of equipmentWorldIds) {
-    const foundItems: Array<ItemEntity> = ENTITY_CONTROLLER.getEquipmentById(worldId);
-    if (foundItems.length == 0) continue;
-    equippedItems.push(foundItems[0]);
-  }
-
   ENTITY_CONTROLLER.addRawPlayer(localPlayer);
-  localPlayer.inventory.updateEquipment(Inventory.convertWorldIDInventoryToInventory(equippedItems));
+  localPlayer.inventory.updateEquipment(convertWorldIdsToItemIds(equipmentWorldIds));
 
   ViewController.instance.sendMapChanged();
 }
@@ -443,10 +455,10 @@ function onUnconscious(event: AlbionEvent<typeof Events.Unconcious>): void {
 function registerDeath(victimId: number | undefined, attackerId: number | undefined, attackerName: string | undefined): void {
   if (victimId == undefined) return;
 
-  const players: Array<Player> = PARTY_CONTROLLER.getPartyMemberfromID(victimId);
-  if (players.length == 0) return;
+  const victim: Player | undefined = findPartyMemberByWorldId(victimId);
+  if (victim == undefined) return;
 
-  players[0].registrarMuerte(new Muerte(attackerId ?? UNKNOWN_ATTACKER_ID, attackerName ?? UNKNOWN_ATTACKER_NAME));
+  victim.registrarMuerte(new Muerte(attackerId ?? UNKNOWN_ATTACKER_ID, attackerName ?? UNKNOWN_ATTACKER_NAME));
 }
 
 /**
@@ -458,40 +470,8 @@ export function restoreSnapshot(snapshot:Snapshot, shallow:boolean = false):void
 
   if(shallow){
     //Solo restauramos el DPS, solo eso.
-    if(snapshot.getPartyController() == null) return;
-    for(let playerId in PARTY_CONTROLLER.membersInParty){
-      let player = PARTY_CONTROLLER.membersInParty[playerId];
-      let savedPartyController:PartyController = snapshot.getPartyController()!;
-      if(savedPartyController.isPlayerInParty(player.getGuid())){
-        //El player está en party, restauramos su daño
-        let foundPlayerInSnapshot = savedPartyController.getPlayerFromGuid(player.getGuid());
-        
-        if(!foundPlayerInSnapshot || !foundPlayerInSnapshot.activeShard) continue;
-        
-        player.activeShard = foundPlayerInSnapshot?.activeShard?.clone();
-        player.shardList = [];
-        for(let shardId in foundPlayerInSnapshot.shardList){
-          player.shardList.push(foundPlayerInSnapshot.shardList[shardId].clone());
-        }
-      }
-    }
-
-    let snapPartyController = snapshot.getPartyController();
-    
-    let localPlayer = PARTY_CONTROLLER.localPlayer;
-
-    if(snapPartyController == null || !localPlayer) return;
-
-    let snapLocalPlayer = snapPartyController.localPlayer;
-
-    if(!snapLocalPlayer || !snapLocalPlayer.activeShard) return;
-
-    localPlayer.activeShard = snapLocalPlayer.activeShard.clone();
-    localPlayer.shardList = [];
-    for(let shardId in snapLocalPlayer.shardList){
-      localPlayer.shardList.push(snapLocalPlayer.shardList[shardId].clone());
-    }
-
+    const savedPartyController:PartyController|null = snapshot.getPartyController();
+    if(savedPartyController != null) PARTY_CONTROLLER.restoreDamageFrom(savedPartyController);
     return;
   }
 

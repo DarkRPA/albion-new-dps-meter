@@ -117,7 +117,7 @@ export class ViewController{
       });
 
       ipcMain.handle("get-fame-per-hour", ()=>{
-        return STATISTIC_CONTROLLER.totalFame / ProgramTime.getInstance().elapsedTime();
+        return STATISTIC_CONTROLLER.getFamePerHour();
       });
 
       ipcMain.handle("get-credi-fame", ()=>{
@@ -218,7 +218,7 @@ export class ViewController{
         if(data){
           SNAPSHOT_CONTROLLER.makeNormalSnapshotShallowCopy();
         }else{
-          SNAPSHOT_CONTROLLER.makeBossSnapshotShallowCopy();
+          SNAPSHOT_CONTROLLER.finishBossMode();
         }
       })
     }

@@ -1,7 +1,6 @@
 /* eslint-disable prefer-const */
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { Clonable } from "../models/Clonable";
-import { Entity } from "../models/entities/Entity";
 import { ItemEntity } from "../models/entities/ItemEntity";
 import { RawPlayer } from "../models/entities/RawPlayer";
 
@@ -29,50 +28,44 @@ export class EntityController implements Clonable<EntityController>{
     }
 
     /**
-     * Añade un usuario un relevante al cual vamos a trackear en caso de que entre en la party
-     * en un futuro
-     * @param player Un usuario no relevante
+     * Registra a un jugador que podría entrar en la party en un futuro. Sustituye cualquier registro anterior del mismo
+     * jugador o de quien tuviera antes su ID, pues Albion asigna un ID distinto en cada mapa
+     * @param player El jugador que ha aparecido
      */
-    // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-    public addRawPlayer(player:RawPlayer){
-        this.addEntityToEntityList(this.playerEntityList, player);
-    }
-    /**
-     * Añade la entidad de un item de equipamiento a la lista de items de equipamiento.
-     * @param item Un item
-     */
-    // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-    public addItemEntity(item:ItemEntity){
-        this.addEntityToEntityList(this.equipmentEntityList, item);
-    }
-
-    /**
-     * Mete la entidad a la lista especificada asegurandose de que no haya repetidos
-     * @param entityList La lista a la que se va a meter la entidad
-     * @param entity La entidad
-     */
-    //TODO no recuerdo que hace esto
-    private addEntityToEntityList(entityList:Array<Entity>, entity:Entity){
-        const findingId:number = this.getPositionFromEntityList(this.playerEntityList, entity.getWorldId());
-        if(findingId != -1){
-           entityList[findingId] = entity;
-        }else{
-           entityList.push(entity);
-        }
-    }
-
-    /**
-     * Busca una entidad con el ID especificado en la lista especificada y devuelve su posicion
-     * @param entityList La lista de la entidad
-     * @param id El id de la entidad
-     * @returns La posicion de la entidad en la lista o -1 si no se ha encontrado.
-     */
-    private getPositionFromEntityList(entityList:Array<Entity>, id:number):number{
-        for(let i = 0; i < entityList.length; i++){
-            if(entityList[i].isWorldId(id)) return i;
+    public addRawPlayer(player:RawPlayer):void{
+        const otherPlayers:Array<RawPlayer> = [];
+        for(const registeredPlayer of this.playerEntityList){
+            if(!this.isSameRawPlayer(registeredPlayer, player)) otherPlayers.push(registeredPlayer);
         }
 
-        return -1;
+        otherPlayers.push(player);
+        this.playerEntityList = otherPlayers;
+    }
+
+    /**
+     * Comprueba si dos registros no pueden convivir por tener el mismo ID de mundo o el mismo GUID
+     * @param registeredPlayer El jugador ya registrado
+     * @param newPlayer El jugador que se va a registrar
+     * @returns true si el nuevo registro debe sustituir al anterior
+     */
+    private isSameRawPlayer(registeredPlayer:RawPlayer, newPlayer:RawPlayer):boolean{
+        if(registeredPlayer.isWorldId(newPlayer.getWorldId())) return true;
+        return newPlayer.getGuid().isIdentifying() && registeredPlayer.getGuid().equal(newPlayer.getGuid());
+    }
+
+    /**
+     * Registra un objeto de equipamiento. Si su ID ya estaba en uso, sustituye al objeto anterior
+     * @param item El objeto que ha aparecido
+     */
+    public addItemEntity(item:ItemEntity):void{
+        for(let i = 0; i < this.equipmentEntityList.length; i++){
+            if(this.equipmentEntityList[i].isWorldId(item.getWorldId())){
+                this.equipmentEntityList[i] = item;
+                return;
+            }
+        }
+
+        this.equipmentEntityList.push(item);
     }
 
     /**

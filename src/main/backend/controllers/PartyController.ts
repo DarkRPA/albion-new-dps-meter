@@ -53,20 +53,23 @@ export class PartyController implements Clonable<PartyController>{
      * @returns 
      */
     public updatePlayerFromRawData(rawPlayer:RawPlayer):void{
-        //Comprobamos que el player realmente está en la party
-        //TODO: En las mists y dragones no funciona bien el DPS pues el ID por alguna razón explota y se muere
-        let playerInParty:Array<Player> = this.getPartyMemberFromName(rawPlayer.getName());
-        if(playerInParty.length == 0) {
-            //Probamos con el GUID
-            playerInParty = [this.getPlayerFromGuid(rawPlayer.getGuid())!];
-            if(playerInParty.length == 0 || !(playerInParty[0])) return;
-        };
-        const player:Player = playerInParty[0];6
-        
+        const player:Player|undefined = this.getPartyMemberFromRawPlayer(rawPlayer);
+        if(player == undefined) return;
+
         //Actualizamos sus datos
         player.setWorldMap(rawPlayer.getWorldMap());
         player.setWorldId(rawPlayer.getWorldId());
         player.inventory.setEquipment(rawPlayer.inventory.getEquipment());
+    }
+
+    /**
+     * Busca al miembro de la party que corresponde a un jugador del mapa. El GUID es lo más fiable, pues el nombre puede
+     * llegar cambiado en algunos mapas y el ID cambia en cada uno
+     * @param rawPlayer El jugador visto en el mapa
+     * @returns El miembro de la party o undefined si no está en ella
+     */
+    public getPartyMemberFromRawPlayer(rawPlayer:RawPlayer):Player|undefined{
+        return this.getPlayerFromGuid(rawPlayer.getGuid()) ?? this.getPartyMemberFromName(rawPlayer.getName())[0];
     }
 
     /**
@@ -125,15 +128,28 @@ export class PartyController implements Clonable<PartyController>{
     }
 
     /**
-     * Busca un usuario por su ID global
-     * @param id El ID GLOBAL del usuario
-     * @returns Un array de longitud 1 con el usuario que tenga ese ID o longitud 0 si no encontró nada
-     * @see {@link RawPlayer.worldId} 
+     * Retira de la party a los miembros que no estén en la lista proporcionada
+     * @param currentGuids Los {@link Guid} de los miembros actuales
+     * @returns Los jugadores retirados
      */
-    public getPartyMemberfromID(id:number):Array<Player>{
-        if(this.localPlayer)
-            if(this.localPlayer?.getWorldId() == id) return [this.localPlayer];
-        return this.membersInParty.filter((s) => s.getWorldId() == id);
+    public removeMissingMembers(currentGuids:Array<Guid>):Array<Player>{
+        const remainingMembers:Array<Player> = [];
+        const removedMembers:Array<Player> = [];
+
+        for(const member of this.membersInParty){
+            if(this.isGuidInList(member.getGuid(), currentGuids)) remainingMembers.push(member);
+            else removedMembers.push(member);
+        }
+
+        this.membersInParty = remainingMembers;
+        return removedMembers;
+    }
+
+    private isGuidInList(searchedGuid:Guid, guids:Array<Guid>):boolean{
+        for(const guid of guids){
+            if(guid.equal(searchedGuid)) return true;
+        }
+        return false;
     }
 
     /**
@@ -160,6 +176,32 @@ export class PartyController implements Clonable<PartyController>{
     }
 
     /**
+     * Metodo encargado de recuperar los daños guardados. Quien no estuviera entonces en la party conserva los suyos
+     * @param savedPartyController La party guardada. Sus shards pasan a esta, por lo que no debe reutilizarse
+     */
+    public restoreDamageFrom(savedPartyController:PartyController):void{
+        const currentPlayers:Array<Player> = [...this.membersInParty];
+        if(this.localPlayer) currentPlayers.push(this.localPlayer);
+
+        for(const player of currentPlayers){
+            const savedPlayer:Player|undefined = savedPartyController.getPlayerFromGuid(player.getGuid());
+            if(savedPlayer != undefined) player.restoreDamageFrom(savedPlayer);
+        }
+    }
+
+    /**
+     * Metodo encargado de borrar todo lo registrado de los miembros de la party, tanto daños como muertes
+     */
+    public restartCombatHistory():void{
+        this.restartDamage();
+        this.localPlayer?.restartDeaths();
+
+        for(const member of this.membersInParty){
+            member.restartDeaths();
+        }
+    }
+
+    /**
      * Metodo encargada de forzar un recheck de los inventarios de los members de la party pues puede ocurrir que por X o por Y se desfase
      */
     public forceRecheckPartyInventory():void{
@@ -177,7 +219,7 @@ export class PartyController implements Clonable<PartyController>{
      * Actualiza el usuario local
      * @param player El usuario local
      */
-    public loadLocalPlayer(player:Player){
+    public loadLocalPlayer(player:Player):void{
         this.localPlayer = player;
     }
 }

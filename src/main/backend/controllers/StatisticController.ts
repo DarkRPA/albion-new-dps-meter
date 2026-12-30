@@ -1,7 +1,7 @@
-/* eslint-disable prefer-const */
 import { Clonable } from "../models/Clonable";
 import { ProgramTime } from "../models/ProgramTime";
 const PROGRAM_TIME = ProgramTime.getInstance();
+const MILLISECONDS_PER_HOUR = 3600000;
 
 /**
  * Controlador de las estadisticas, es el componente encargado de registrar y manejar las estadisticas de los players
@@ -14,21 +14,30 @@ export class StatisticController implements Clonable<StatisticController>{
     totalCrediFame:number = 0;
 
     clone(): StatisticController {
-      let e = new StatisticController();
+      const copy:StatisticController = new StatisticController();
 
-      e.totalFame = this.totalFame;
+      copy.totalFame = this.totalFame;
+      copy.totalCrediFame = this.totalCrediFame;
 
-      return e;
+      return copy;
     }
 
     /**
-     * Devuelve la fama por hora desde el inicio del programa.
-     * @returns La fama por hora
+     * Pone a cero todas las estadisticas
+     */
+    public restart():void{
+        this.totalFame = 0;
+        this.totalCrediFame = 0;
+    }
+
+    /**
+     * Devuelve la fama por hora desde el inicio de la sesión.
+     * @returns La fama por hora, 0 si todavía no ha pasado tiempo
      */
     public getFamePerHour():number{
-        let elapsed = PROGRAM_TIME.elapsedTime();
-        let famePerHour:number = (this.totalFame / elapsed) * 3600
-        return famePerHour
+        const elapsedMilliseconds:number = PROGRAM_TIME.elapsedTime();
+        if(elapsedMilliseconds <= 0) return 0;
+        return this.totalFame * MILLISECONDS_PER_HOUR / elapsedMilliseconds;
     }
 
     /**

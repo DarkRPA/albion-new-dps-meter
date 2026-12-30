@@ -66,43 +66,46 @@ export class Equipment implements Clonable<Equipment>{
     /**
      * Carga el equipamiento del array de ID que nos ofrece Albion, aún queda por probar algunas cosas pero por el momento parece
      * que van en orden los items equipados (0 = mainWeapon... etc)
-     * @param equipment El array de números que nos envía Albion Online y que posee todos los ID de los items equipados
+     * @param equipment El array de números que nos envía Albion Online y que posee todos los ID de los items equipados.
+     * Un 0 vacía el hueco y un undefined conserva el objeto que hubiera, pues significa que todavía no lo conocemos
      */
-    loadEquipment(equipment:Array<number>):void{
+    loadEquipment(equipment:Array<number|undefined>):void{
         for(let i = 0; i < equipment.length; i++){
-            if(equipment[i] == 0) continue;
+            const itemId:number|undefined = equipment[i];
+            if(itemId == undefined) continue;
+
+            const item:Item|undefined = itemId == 0 ? undefined : Item.getItem(itemId);
             switch(i){
                 case 0:
-                    this.mainWeapon = Item.getItem(equipment[i]);
+                    this.mainWeapon = item;
                     break;
                 case 1:
-                    this.offhand = Item.getItem(equipment[i]);
+                    this.offhand = item;
                     break;
                 case 2:
-                    this.helmet = Item.getItem(equipment[i]);
+                    this.helmet = item;
                     break;
                 case 3:
-                    this.chest = Item.getItem(equipment[i]);
+                    this.chest = item;
                     break;
                 case 4:
-                    this.shoes = Item.getItem(equipment[i]);
-                    break;
-                case 6:
-                    this.cape = Item.getItem(equipment[i]);
-                    break;
-                case 9:
-                    this.food = Item.getItem(equipment[i]);
-                    break;
-                case 8:
-                    this.potion = Item.getItem(equipment[i]);
+                    this.shoes = item;
                     break;
                 case 5:
-                    this.backpack = Item.getItem(equipment[i]);
+                    this.backpack = item;
+                    break;
+                case 6:
+                    this.cape = item;
                     break;
                 case 7:
-                    this.mount = Item.getItem(equipment[i]);
+                    this.mount = item;
                     break;
-
+                case 8:
+                    this.potion = item;
+                    break;
+                case 9:
+                    this.food = item;
+                    break;
             }
         }
     }

@@ -45,16 +45,19 @@ export class Player extends RawPlayer implements Clonable<Player>{
     p.guid = parentClone.getGuid();
     p.name = parentClone.getName();
 
-    for(let i in this.shardList){
-      p.shardList.push(this.shardList[i].clone());
+    for(const shard of this.shardList){
+      const clonedShard:Shard = shard.clone();
+      p.shardList.push(clonedShard);
+      //El shard activo debe ser el mismo objeto de la lista, si no, el daño que reciba no se sumaría
+      if(shard == this.activeShard) p.activeShard = clonedShard;
+    }
+
+    for(const muerte of this.muertes){
+      p.muertes.push(muerte.clone());
     }
 
     for(let i in this.spellHistory){
       p.spellHistory.push(this.spellHistory[i].clone());
-    }
-
-    if(this.activeShard != null){
-      p.activeShard = this.activeShard.clone();
     }
 
     p.averageTimeBetweenPulls = this.averageTimeBetweenPulls;
@@ -185,9 +188,25 @@ export class Player extends RawPlayer implements Clonable<Player>{
   /**
    * Elimina todos los shards, efectivamente reiniciando el dps
    */
-  restartDmg(){
+  restartDmg():void{
     this.activeShard = null;
     this.shardList = [];
+  }
+
+  /**
+   * Elimina todas las muertes registradas
+   */
+  restartDeaths():void{
+    this.muertes = [];
+  }
+
+  /**
+   * Sustituye los daños por los de otro player
+   * @param savedPlayer El player con los daños a recuperar. No debe seguir utilizándose, pues se comparten sus shards
+   */
+  restoreDamageFrom(savedPlayer:Player):void{
+    this.activeShard = savedPlayer.activeShard;
+    this.shardList = savedPlayer.shardList;
   }
 
   /**

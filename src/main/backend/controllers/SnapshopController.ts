@@ -68,20 +68,21 @@ export class SnapshotController{
   }
 
   /**
-   * Hace una snapshot de tipo {@link SnapshotType.BOSS}, como es de ese tipo significa que el boss ha terminado y de paso recargamos
-   * la snapshot de tipo normal más reciente.
-   * @returns La snapshot de tipo boss
+   * Termina el modo boss: descarta los daños del boss y recupera los anteriores. La snapshot utilizada se elimina, pues
+   * ya no volverá a hacer falta y contiene una copia de todos los paquetes
    */
-  //Ya ha terminado el boss, restauramos el anterior snapshot
-  public makeBossSnapshotShallowCopy():Snapshot{
-    let x = this.startSnapshot(SnapshotType.BOSS, true, true);
+  public finishBossMode():void{
+    const lastSnapshot:Snapshot|null = this.getLastNormalTypedSnapshot();
+    if(lastSnapshot == null) return;
 
-    let lastSnapshot = this.getLastNormalTypedSnapshot();
-    if(lastSnapshot != null){
-      lastSnapshot.restore(true);
-    }
+    this.restartData(true);
+    lastSnapshot.restore(true);
+    this.removeSnapshot(lastSnapshot);
+  }
 
-    return x;
+  private removeSnapshot(snapshot:Snapshot):void{
+    const position:number = this.snapshots.indexOf(snapshot);
+    if(position != -1) this.snapshots.splice(position, 1);
   }
 
   /**

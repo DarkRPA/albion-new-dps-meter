@@ -1,6 +1,5 @@
 /* eslint-disable prefer-const */
 import { Clonable } from "../Clonable";
-import { ItemEntity } from "../entities/ItemEntity";
 import { Equipment } from "./Equipment";
 import { Item } from "./Item";
 
@@ -42,7 +41,11 @@ export class Inventory implements Clonable<Inventory>{
         this.equipment = equipment;
     }
 
-    updateEquipment(equipment:Array<number>):void{
+    /**
+     * Actualiza el equipamiento
+     * @param equipment Los ID's de los objetos, uno por hueco. Consulta {@link Equipment.loadEquipment}
+     */
+    updateEquipment(equipment:Array<number|undefined>):void{
         this.equipment.loadEquipment(equipment);
     }
 
@@ -50,11 +53,4 @@ export class Inventory implements Clonable<Inventory>{
         return this.equipment;
     }
 
-    static convertWorldIDInventoryToInventory(inventory:Array<ItemEntity>):Array<number>{
-        let result:Array<number> = [];
-        for(let i = 0; i < inventory.length; i++){
-            result.push(inventory[i].itemId);
-        }
-        return result;
-    }
 }
