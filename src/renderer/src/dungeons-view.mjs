@@ -162,7 +162,7 @@ function recordDetail(detail, isConfirming) {
   const removeButton = detail.isActive
     ? ''
     : confirmButton('remove-record', 'Eliminar', 'Pulsa otra vez para eliminar', isConfirming)
-  return `<div class="record-tools"><button class="tool" data-action="export-record">Exportar a JSON</button><button class="tool" data-action="copy-record">Copiar para Discord</button>${removeButton}</div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
+  return `<div class="record-tools"><button class="tool" data-action="export-record">Exportar a JSON</button><button class="tool" data-action="copy-record">Copiar para Discord</button>${removeButton}</div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}${pickupSectionHtml(detail.pickups)}`
 }
 
 export function totalOf(players, field) {
@@ -241,6 +241,35 @@ function chestContent({ isOpened, items, unknownItems }) {
   }
   const warning = unknownItems ? `<p class="red">${unidentifiedItems(unknownItems)}</p>` : ''
   return `${items.length ? itemGrid(items) : '<p class="muted">Sin objetos que registrar.</p>'}${warning}`
+}
+
+// Lo que ha recogido cada jugador: primero la party y después los demás.
+export function pickupSectionHtml(pickups) {
+  if (!pickups?.length) return ''
+  const partyHtml = looterList(pickups, true)
+  const othersHtml = looterList(pickups, false)
+  const othersTitle = othersHtml ? '<h4 class="others-title muted">Otros jugadores</h4>' : ''
+  return recordSection('Recogido del suelo', '', `${partyHtml}${othersTitle}${othersHtml}`)
+}
+
+function looterList(pickups, isPartyMember) {
+  const itemsByPlayer = new Map()
+  for (const pickup of pickups) {
+    if (pickup.isPartyMember !== isPartyMember) continue
+    if (!itemsByPlayer.has(pickup.playerName)) itemsByPlayer.set(pickup.playerName, new Map())
+    addQuantity(itemsByPlayer.get(pickup.playerName), pickup)
+  }
+  let html = ''
+  for (const [playerName, items] of itemsByPlayer) {
+    html += `<article class="looter"><b>${esc(playerName)}</b>${itemGrid([...items.values()])}</article>`
+  }
+  return html
+}
+
+// Lo mismo recogido de varios sitios ocupa un solo hueco.
+function addQuantity(items, pickup) {
+  const quantity = (items.get(pickup.itemId)?.quantity ?? 0) + pickup.quantity
+  items.set(pickup.itemId, { ...pickup, quantity })
 }
 
 function itemGrid(items) {

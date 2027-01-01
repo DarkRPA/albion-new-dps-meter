@@ -96,13 +96,23 @@ function checkRow(item, selectedRecords) {
 function describeSources(sources, selectedRecords) {
   const descriptions = []
   for (const record of selectedRecords) {
-    const chestNumbers = []
-    for (const { recordId, chestNumber } of sources) {
-      if (recordId === record.id) chestNumbers.push(chestNumber)
-    }
-    if (!chestNumbers.length) continue
-    const chests = `${chestNumbers.length === 1 ? 'Cofre' : 'Cofres'} ${chestNumbers.join(', ')}`
-    descriptions.push(selectedRecords.length > 1 ? `${zoneTitle(record)}: ${chests.toLowerCase()}` : chests)
+    const places = describePlaces(sources, record.id)
+    if (!places) continue
+    descriptions.push(selectedRecords.length > 1 ? `${zoneTitle(record)}: ${places}` : places)
   }
   return descriptions.join(' · ')
+}
+
+function describePlaces(sources, recordId) {
+  const chestNumbers = []
+  const looters = []
+  for (const source of sources) {
+    if (source.recordId !== recordId) continue
+    if (source.playerName) looters.push(`${source.playerName} (${exact(source.quantity)})`)
+    else chestNumbers.push(source.chestNumber)
+  }
+  const places = []
+  if (chestNumbers.length) places.push(`${chestNumbers.length === 1 ? 'Cofre' : 'Cofres'} ${chestNumbers.join(', ')}`)
+  if (looters.length) places.push(`Suelo: ${looters.join(', ')}`)
+  return places.join(' · ')
 }

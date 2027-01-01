@@ -1,5 +1,5 @@
 import type { BossPlayer } from "../../../../preload/combat.types";
-import type { ChestRarity, ChestRecord, DungeonMode, ZoneEvent, ZoneRecord } from "../../../../preload/dungeon.types";
+import type { ChestRarity, ChestRecord, DungeonMode, LootPickup, ZoneEvent, ZoneRecord } from "../../../../preload/dungeon.types";
 import { Muerte } from "../damage/Muerte";
 import { Encounter } from "../combat/Encounter";
 import { Mob } from "../entities/Mob";
@@ -24,6 +24,7 @@ export class ZoneVisit{
     public readonly encounter:Encounter = new Encounter(ENCOUNTER_START);
     private readonly zoneIds:Set<string> = new Set();
     private readonly chests:Map<string, LootChest> = new Map();
+    private readonly pickups:Map<string, LootPickup> = new Map();
     private readonly events:Array<ZoneEvent> = [];
     private readonly aliveBosses:Set<Mob> = new Set();
     private readonly defeatedBosses:Set<Mob> = new Set();
@@ -192,9 +193,21 @@ export class ZoneVisit{
     }
 
     /**
-     * @returns true si se ha visto el contenido de algún cofre
+     * Registra algo recogido del suelo y lo suma a lo que ese jugador ya había recogido del mismo origen
+     * @param pickup Quién ha recogido qué
+     */
+    public addPickup(pickup:LootPickup):void{
+        const { playerName, isPartyMember, sourceName, itemId } = pickup;
+        const pickupKey:string = JSON.stringify([playerName, isPartyMember, sourceName, itemId]);
+        const previousQuantity:number = this.pickups.get(pickupKey)?.quantity ?? 0;
+        this.pickups.set(pickupKey, { ...pickup, quantity: previousQuantity + pickup.quantity });
+    }
+
+    /**
+     * @returns true si se ha visto el contenido de algún cofre o alguien ha recogido algo del suelo
      */
     public hasLoot():boolean{
+        if(this.pickups.size > 0) return true;
         for(const chest of this.chests.values()){
             if(chest.hasContent()) return true;
         }
@@ -230,6 +243,7 @@ export class ZoneVisit{
             players,
             events: [...this.events],
             chests,
+            pickups: [...this.pickups.values()],
             checkedAt: this.checkedAt,
         };
     }

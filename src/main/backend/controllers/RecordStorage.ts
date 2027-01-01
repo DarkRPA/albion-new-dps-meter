@@ -91,8 +91,8 @@ function areObjects(values:Array<unknown>):boolean{
 
 function isZoneRecord(value:unknown):value is ZoneRecord{
     if(typeof value != "object" || value == null) return false;
-    const { id, startedAt, chests, events, players } = value as Partial<ZoneRecord>;
+    const { id, startedAt, chests, events, players, pickups = [] } = value as Partial<ZoneRecord>;
     if(typeof id != "string" || typeof startedAt != "number") return false;
-    if(!Array.isArray(chests) || !Array.isArray(events) || !Array.isArray(players)) return false;
-    return areObjects([...chests, ...events, ...players]);
+    if(!Array.isArray(chests) || !Array.isArray(events) || !Array.isArray(players) || !Array.isArray(pickups)) return false;
+    return areObjects([...chests, ...events, ...players, ...pickups]);
 }

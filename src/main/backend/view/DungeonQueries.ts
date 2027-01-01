@@ -1,6 +1,7 @@
 import type { IpcMainInvokeEvent } from "electron";
 import type { ChestRarity, LootCheck, RecordSummary, ZoneDetail, ZoneRecord } from "../../../preload/dungeon.types";
 import { calculateLootValue } from "../models/loot/LootComparison";
+import { getPartyPickups } from "../models/loot/LootPickups";
 import { isAwaitingCheck, isLootChecked } from "../models/loot/LootProposal";
 import { SESSION } from "../session";
 
@@ -46,7 +47,7 @@ function summarizeRecord(record:ZoneRecord):RecordSummary{
     if(chest.isOpened) openedChests++;
     if(chest.items != undefined) readChests++;
   }
-  const hasLoot:boolean = openedChests > 0;
+  const hasLoot:boolean = openedChests > 0 || getPartyPickups(record).length > 0;
 
   return {
     id, kind, mode, zoneName, startedAt, durationMs, isActive, floors, fame, crediFame,

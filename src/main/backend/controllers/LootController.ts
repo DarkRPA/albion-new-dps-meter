@@ -1,6 +1,6 @@
 import type { ChestRarity, LootCheck, LootItem, ZoneRecord } from "../../../preload/dungeon.types";
 import { Item } from "../models/inventory/Item";
-import { ContainerContent } from "../models/loot/ContainerContent";
+import { ContainerContent, isSilverBag } from "../models/loot/ContainerContent";
 import { LootChest } from "../models/loot/LootChest";
 import { compareLoot, isEverythingDeposited } from "../models/loot/LootComparison";
 import { isLootChecked } from "../models/loot/LootProposal";
@@ -14,6 +14,15 @@ export interface DiscoveredItem{
     quantity:number;
     quality:number|undefined;
     estimatedValue:number|undefined;
+}
+
+/** Algo que un jugador ha recogido del suelo */
+export interface GrabbedItem{
+    playerName:string;
+    isPartyMember:boolean;
+    sourceName:string|undefined;
+    itemId:number;
+    quantity:number;
 }
 
 /** La última pestaña abierta del cofre del gremio */
@@ -98,6 +107,19 @@ export class LootController{
         //Los objetos llegan de uno en uno. Solo se guarda con el último, para no escribir el registro entero con cada uno
         if(isAnyContentComplete) this.registerLootChange();
         else this.changes.registerSessionChange("dungeons", "loot");
+    }
+
+    /**
+     * Anota en la zona actual lo que un jugador ha recogido del suelo. Se guarda en disco con el guardado periódico
+     * @param grabbedItem Quién ha recogido qué
+     */
+    public registerPickup({ playerName, isPartyMember, sourceName, itemId, quantity }:GrabbedItem):void{
+        const visit:ZoneVisit|undefined = this.zones.getCurrentVisit();
+        const item:LootItem = createLootItem({ itemId, quantity, quality: undefined, estimatedValue: undefined });
+        if(visit == undefined || isSilverBag(item)) return;
+
+        visit.addPickup({ ...item, playerName, isPartyMember, sourceName, pickedAt: Date.now() });
+        this.changes.registerSessionChange("dungeons", "loot");
     }
 
     /**

@@ -69,6 +69,7 @@ export class ContainerContent{
     }
 }
 
-function isSilverBag(item:LootItem):boolean{
+/** Las bolsas de plata no se reparten ni se depositan */
+export function isSilverBag(item:LootItem):boolean{
     return item.uniqueName.includes("_SILVERBAG_");
 }

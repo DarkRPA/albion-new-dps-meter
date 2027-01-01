@@ -373,6 +373,18 @@ export class SessionController{
     }
 
     /**
+     * Registra que un jugador ha recogido algo del suelo
+     * @param playerName El nombre del jugador, que puede no ser de la party
+     * @param sourceName De quién era, si se conoce
+     * @param itemId El objeto
+     * @param quantity Cuántos ha recogido
+     */
+    public registerPickup(playerName:string, sourceName:string|undefined, itemId:number, quantity:number):void{
+        const isPartyMember:boolean = this.party.getPartyMemberFromName(playerName).length > 0;
+        this.loot.registerPickup({ playerName, isPartyMember, sourceName, itemId, quantity });
+    }
+
+    /**
      * Activa o termina el modo boss
      * @param isActive Si el modo boss debe quedar activo
      */

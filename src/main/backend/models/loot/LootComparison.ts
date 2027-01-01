@@ -1,4 +1,8 @@
-import type { ChestRecord, GuildTabReading, LootCheck, LootCheckItem, LootItem, LootStatus, LootValue, ZoneRecord } from "../../../../preload/dungeon.types";
+import type { ChestRecord, GuildTabReading, LootCheck, LootCheckItem, LootCheckSource, LootItem, LootPickup, LootStatus, LootValue, PickupSource, ZoneRecord } from "../../../../preload/dungeon.types";
+import { getPartyPickups } from "./LootPickups";
+
+/** La calidad de los objetos que no la tienen y de los recogidos del suelo, de los que Albion no la indica */
+const UNKNOWN_QUALITY = 0;
 
 /** Lo último que se ha leído del cofre del gremio */
 export interface GuildTab{
@@ -10,14 +14,14 @@ export interface GuildTab{
 const SAME_CHEST_MAXIMUM_MS = 30 * 60 * 1000;
 const STATUS_ORDER:Readonly<Record<LootStatus, number>> = { missing: 0, pending: 1, present: 2 };
 
-/** Un objeto agrupado y la última vez que se vio en un cofre */
+/** Un objeto agrupado y la última vez que se vio en un cofre o se recogió */
 interface LootedItem extends LootCheckItem{
     lastSeenAt:number;
 }
 
 /**
- * Comprueba si todo lo que ha salido en los cofres está en una pestaña del cofre del gremio
- * @param records Las zonas cuyos cofres se comprueban
+ * Comprueba si todo lo que ha salido en los cofres, o ha recogido la party del suelo, está en una pestaña del cofre del gremio
+ * @param records Las zonas cuyo botín se comprueba
  * @param guildTab La pestaña leída o undefined si no se ha abierto ninguna
  * @returns Cada objeto con la cantidad encontrada, primero los que faltan, y lo que no se ha podido comprobar
  */
@@ -38,8 +42,11 @@ export function compareLoot(records:Array<ZoneRecord>, guildTab:GuildTab|undefin
         if(chest.isOpened && chest.items == undefined) check.unseenChests++;
         check.unknownItems += chest.unknownItems ?? 0;
     }
-    for(const [key, { lastSeenAt, ...item }] of groupLootedItems(chests)){
-        item.foundQuantity = depositedQuantities.get(key) ?? 0;
+    const lootedItems:Map<string, LootedItem> = groupLootedItems(chests);
+    addPickups(lootedItems, records);
+    assignDepositedItems(lootedItems, depositedQuantities);
+
+    for(const { lastSeenAt, ...item } of lootedItems.values()){
         item.status = findStatus(item, lastSeenAt, guildTab?.reading);
         if(item.status == "missing") check.missingItems++;
         if(item.status == "pending") check.pendingItems++;
@@ -52,7 +59,7 @@ export function compareLoot(records:Array<ZoneRecord>, guildTab:GuildTab|undefin
 
 /**
  * @param item El objeto, con la cantidad que salió y la que se ha encontrado
- * @param lastSeenAt Cuándo se vio por última vez en un cofre
+ * @param lastSeenAt Cuándo se vio por última vez en un cofre o se recogió
  * @param reading La lectura de la pestaña, si la hay
  */
 function findStatus(item:LootCheckItem, lastSeenAt:number, reading:GuildTabReading|undefined):LootStatus{
@@ -123,7 +130,7 @@ function isBetterReading(newChest:ChestRecord, knownChest:ChestRecord):boolean{
 
 /** Dos objetos son el mismo si coinciden el tipo, que incluye el encantamiento, y la calidad */
 function createItemKey(item:LootItem):string{
-    return `${item.itemId}|${item.quality ?? 0}`;
+    return `${item.itemId}|${item.quality ?? UNKNOWN_QUALITY}`;
 }
 
 function groupLootedItems(chests:Array<LocatedChest>):Map<string, LootedItem>{
@@ -142,11 +149,82 @@ function addChestItems(groupedItems:Map<string, LootedItem>, { record, chest }:L
         groupedItem.quantity += item.quantity;
         groupedItem.lastSeenAt = Math.max(groupedItem.lastSeenAt, chest.readAt ?? 0);
 
-        const lastSource = groupedItem.sources.at(-1);
-        const isSameChest:boolean = lastSource?.recordId == record.id && lastSource.chestNumber == chest.number;
+        const lastSource:LootCheckSource|undefined = groupedItem.sources.at(-1);
+        const isSameChest:boolean = lastSource != undefined && "chestNumber" in lastSource
+            && lastSource.recordId == record.id && lastSource.chestNumber == chest.number;
         if(!isSameChest) groupedItem.sources.push({ recordId: record.id, chestNumber: chest.number, rarity: chest.rarity });
         groupedItems.set(key, groupedItem);
     }
+}
+
+/** Añade lo que ha recogido la party del suelo. Se suma a lo de los cofres si el objeto no tiene calidad */
+function addPickups(groupedItems:Map<string, LootedItem>, records:Array<ZoneRecord>):void{
+    for(const record of records){
+        for(const pickup of getPartyPickups(record)){
+            addPickup(groupedItems, pickup, record.id);
+        }
+    }
+}
+
+function addPickup(groupedItems:Map<string, LootedItem>, pickup:LootPickup, recordId:string):void{
+    const { itemId, uniqueName, name, tier, imageUrl, playerName, quantity, pickedAt } = pickup;
+    const key:string = createItemKey(pickup);
+    const groupedItem:LootedItem = groupedItems.get(key) ?? {
+        itemId, uniqueName, name, tier, imageUrl,
+        quantity: 0, foundQuantity: 0, status: "pending", sources: [], lastSeenAt: 0,
+    };
+    groupedItem.quantity += quantity;
+    groupedItem.lastSeenAt = Math.max(groupedItem.lastSeenAt, pickedAt);
+    addPickupSource(groupedItem.sources, { recordId, playerName, quantity });
+    groupedItems.set(key, groupedItem);
+}
+
+/** Un jugador puede haber recogido lo mismo de varios sitios */
+function addPickupSource(sources:Array<LootCheckSource>, newSource:PickupSource):void{
+    for(const source of sources){
+        if(!("playerName" in source)) continue;
+        if(source.recordId != newSource.recordId || source.playerName != newSource.playerName) continue;
+        source.quantity += newSource.quantity;
+        return;
+    }
+    sources.push(newSource);
+}
+
+/**
+ * Reparte lo que hay en la pestaña. Cada objeto de un cofre necesita su misma calidad. Lo del suelo, cuya calidad no se conoce,
+ * acepta cualquiera que no haga falta para los cofres
+ * @param lootedItems Los objetos que deberían estar, a los que se anota la cantidad encontrada
+ * @param depositedQuantities La cantidad de cada objeto y calidad que hay en la pestaña
+ */
+function assignDepositedItems(lootedItems:Map<string, LootedItem>, depositedQuantities:Map<string, number>):void{
+    for(const [key, lootedItem] of lootedItems){
+        lootedItem.foundQuantity = depositedQuantities.get(key) ?? 0;
+    }
+    for(const pickedItem of lootedItems.values()){
+        if(!includesPickups(pickedItem)) continue;
+        pickedItem.foundQuantity = countAnyQuality(pickedItem.itemId, depositedQuantities);
+        for(const chestItem of lootedItems.values()){
+            if(chestItem == pickedItem || chestItem.itemId != pickedItem.itemId) continue;
+            chestItem.foundQuantity = Math.min(chestItem.foundQuantity, chestItem.quantity);
+            pickedItem.foundQuantity -= chestItem.foundQuantity;
+        }
+    }
+}
+
+/** Si es así, no se conoce la calidad de todo lo que se ha sumado */
+function includesPickups(item:LootedItem):boolean{
+    for(const source of item.sources){
+        if("playerName" in source) return true;
+    }
+    return false;
+}
+
+function countAnyQuality(itemId:number, depositedQuantities:Map<string, number>):number{
+    let totalQuantity:number = 0;
+    for(const [key, quantity] of depositedQuantities){
+        if(key.startsWith(`${itemId}|`)) totalQuantity += quantity;
+    }
+    return totalQuantity;
 }
 
 function countItems(items:Array<LootItem>):Map<string, number>{

@@ -645,7 +645,7 @@ function markPressedButton(group, selectedValue) {
 
 const emptyRecordMessages = {
   dungeons: 'Todavía no hay mazmorras. Se registran solas al entrar en una.',
-  openWorld: 'Todavía no hay mapas con botín. Se registran solos al abrir un cofre fuera de las mazmorras.'
+  openWorld: 'Todavía no hay mapas con botín. Se registran solos al abrir un cofre fuera de las mazmorras o cuando alguien recoge algo del suelo.'
 }
 
 function renderRecords(ui) {

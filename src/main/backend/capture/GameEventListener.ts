@@ -76,6 +76,7 @@ export class GameEventListener {
     source.onEvent(Events.AttachItemContainer, onContainerOpened);
     source.onEvent(Events.InventoryDeleteItem, onItemRemoved);
     source.onEvent(Events.GuildVaultInfo, onGuildVaultInfo);
+    source.onEvent(Events.OtherGrabbedLoot, onLootGrabbed);
     source.onEvent(Events.NewEquipmentItem, onNewItem);
     source.onEvent(Events.NewSimpleItem, onNewItem);
     source.onEvent(Events.NewFurnitureItem, onNewItem);
@@ -410,6 +411,17 @@ function onGuildVaultInfo(event: AlbionEvent<typeof Events.GuildVaultInfo>): voi
   if (vaultGuids == undefined) return;
 
   SESSION.loot.registerGuildTabs(vaultGuids, vaultNames ?? []);
+}
+
+/**
+ * Gestiona que un jugador cercano haya recogido algo del suelo. La plata no interesa
+ * @param event El evento recibido desde ao-network
+ */
+function onLootGrabbed(event: AlbionEvent<typeof Events.OtherGrabbedLoot>): void {
+  const { lootedFromName, looterName, isSilver, itemIndex, quantity = 1 } = event.properties;
+  if (isSilver || !looterName || itemIndex == undefined) return;
+
+  SESSION.registerPickup(looterName, lootedFromName, itemIndex, quantity);
 }
 
 /** Lo que tienen en común los eventos que describen un objeto de cualquier tipo */

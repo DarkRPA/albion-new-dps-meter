@@ -31,7 +31,7 @@ describe('Ventana de comparación', function () {
     }
     const road = { ...ZONE, id: 'b', kind: 'openWorld', zoneName: 'Camino' }
     const check = { ...CHECK, items: [item], missingItems: 1 }
-    expect(comparisonHtml([ZONE, road], ['a', 'b'], check, false)).toContain('Camino: cofre 2')
+    expect(comparisonHtml([ZONE, road], ['a', 'b'], check, false)).toContain('Camino: Cofre 2')
     expect(comparisonHtml([ZONE, road], ['b'], check, false)).toContain('<td>Cofre 2</td>')
   })
 })

@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION } from '../src/main/backend/session'
 import type { LootCheck, RecordSummary, ZoneDetail } from '../src/preload/dungeon.types'
+import { pickupSectionHtml } from '../src/renderer/src/dungeons-view.mjs'
+import { comparisonHtml } from '../src/renderer/src/loot-view.mjs'
 import {
+  ALLY,
   AVALONIAN_ROAD,
   emitEvent,
   FIRST_DUNGEON,
   invokeChannel,
   joinMap,
+  joinParty,
+  LOCAL_PLAYER,
   openContainer,
   OPEN_WORLD_MAP,
   RUNE_ITEM_ID,
@@ -15,6 +20,7 @@ import {
   SILVER_BAG_ITEM_ID,
   STAFF_ITEM_ID,
   startApplication,
+  STRANGER,
   type TestItem
 } from './apoyo/sesion'
 import { Events } from './apoyo/snifferSimulado'
@@ -384,5 +390,120 @@ describe('Zonas pendientes de comprobar', function () {
     showChest(CHEST_ID, 3)
     emitEvent(Events.UpdateLootChest, { objectId: CHEST_ID, state: 7 })
     expect(getZones()).toHaveLength(1)
+  })
+})
+
+describe('Recogido del suelo', function () {
+  /** Simula que un jugador recoge algo de una bolsa. Albion no indica la calidad ni el valor */
+  function grabLoot(looterName: string, itemIndex: number, quantity: number, lootedFromName = '@MOB_KEEPER'): void {
+    emitEvent(Events.OtherGrabbedLoot, { lootedFromName, looterName, itemIndex, quantity, isSilver: false })
+  }
+
+  function getPickups(): NonNullable<ZoneDetail['pickups']> {
+    const records: Array<RecordSummary> = invokeChannel('get-records')
+    return invokeChannel<ZoneDetail>('get-zone-detail', records[0].id).pickups!
+  }
+
+  beforeEach(function joinAlly() {
+    joinParty([LOCAL_PLAYER, ALLY])
+  })
+
+  it('anota quién recoge qué, con la party y los demás por separado', function () {
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 3)
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 2)
+    grabLoot(STRANGER.name, STAFF_ITEM_ID, 1)
+    grabLoot(LOCAL_PLAYER.name, RUNE_ITEM_ID, 1)
+
+    expect(getPickups()).toMatchObject([
+      { playerName: ALLY.name, isPartyMember: true, name: 'Runa del gran maestro', quantity: 5 },
+      { playerName: STRANGER.name, isPartyMember: false, itemId: STAFF_ITEM_ID, quantity: 1 },
+      { playerName: LOCAL_PLAYER.name, isPartyMember: true, quantity: 1 }
+    ])
+  })
+
+  it('ignora la plata y los mensajes incompletos', function () {
+    emitEvent(Events.OtherGrabbedLoot, { looterName: ALLY.name, isSilver: true, quantity: 50000 })
+    emitEvent(Events.OtherGrabbedLoot, { looterName: ALLY.name, quantity: 1 })
+    grabLoot(ALLY.name, SILVER_BAG_ITEM_ID, 1)
+    expect(getPickups()).toEqual([])
+  })
+
+  it('conserva un mapa abierto en el que alguien ha recogido algo, también en disco', function () {
+    joinMap(AVALONIAN_ROAD)
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 3)
+    joinMap(OPEN_WORLD_MAP)
+    SESSION.zones.reload()
+
+    expect(getZones()).toMatchObject([{ kind: 'openWorld', hasLoot: true }])
+    expect(getPickups()).toMatchObject([{ playerName: ALLY.name, quantity: 3 }])
+  })
+
+  it('exige en el gremio lo de la party, pero no lo de otros', function () {
+    grabLoot(STRANGER.name, STAFF_ITEM_ID, 1)
+    expect(getZones()).toEqual([])
+
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 3)
+    openGuildTab([])
+    const check: LootCheck = checkAll()
+    expect(check.items).toMatchObject([
+      { itemId: RUNE_ITEM_ID, status: 'missing', quantity: 3, sources: [{ playerName: ALLY.name, quantity: 3 }] }
+    ])
+    expect(comparisonHtml(getZones(), [getZones()[0].id], check, false)).toContain('Suelo: Aliado (3)')
+  })
+
+  it('acepta cualquier calidad, porque Albion no la indica', function () {
+    grabLoot(ALLY.name, STAFF_ITEM_ID, 1)
+    openGuildTab([STAFF])
+    expect(checkAll().items).toMatchObject([{ status: 'present', foundQuantity: 1 }])
+  })
+
+  it('lo depositado cubre primero los cofres y no se cuenta dos veces', function () {
+    lootChest([STAFF])
+    grabLoot(ALLY.name, STAFF_ITEM_ID, 1)
+    openGuildTab([STAFF])
+    expect(checkAll()).toMatchObject({ missingItems: 1, hasSurplus: false })
+
+    openGuildTab([STAFF, { ...STAFF, worldId: 5, quality: 1 }])
+    expect(checkAll()).toMatchObject({ missingItems: 0, hasSurplus: false })
+
+    openGuildTab([{ ...STAFF, quantity: 3 }])
+    expect(checkAll()).toMatchObject({ missingItems: 0, hasSurplus: true })
+  })
+
+  it('no cuenta dos veces lo que se saca de un cofre', function () {
+    lootChest([RUNES])
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 10, 'T8_AVALON_CHEST')
+    openGuildTab([RUNES])
+    expect(checkAll().items).toMatchObject([{ status: 'present', quantity: 10 }])
+  })
+
+  it('no usa una pestaña leída antes de recoger el objeto', function () {
+    openGuildTab([])
+    advanceDate(1000)
+    joinMap(FIRST_DUNGEON)
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 3)
+    expect(checkAll()).toMatchObject({ missingItems: 0, pendingItems: 1 })
+  })
+
+  it('una recogida posterior deja el registro pendiente otra vez', function () {
+    lootChest([RUNES])
+    openGuildTab([RUNES])
+    checkAll()
+    expect(getZones()[0].isChecked).toBe(true)
+    advanceDate(1000)
+    joinMap(FIRST_DUNGEON)
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 1)
+    expect(getZones()[0].isChecked).toBe(false)
+  })
+
+  it('se muestra por jugador, primero la party, y admite registros antiguos', function () {
+    grabLoot(STRANGER.name, STAFF_ITEM_ID, 1)
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 3, '@MOB_A')
+    grabLoot(ALLY.name, RUNE_ITEM_ID, 2, '@MOB_B')
+    const html: string = pickupSectionHtml(getPickups())
+    expect(html.indexOf(ALLY.name)).toBeLessThan(html.indexOf('Otros jugadores'))
+    expect(html.indexOf('Otros jugadores')).toBeLessThan(html.indexOf(STRANGER.name))
+    expect(html).toContain('5 unidades')
+    expect(pickupSectionHtml(undefined)).toBe('')
   })
 })
