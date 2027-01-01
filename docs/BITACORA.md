@@ -14,7 +14,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   Electron, y **sin probar en Albion**.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
-- **Versión 5.0.2, en la rama `version-5.0.2`.** Hechas la optimización, la estabilidad y las seis mejoras de calidad de vida (apartados
+- **Versión 5.0.3, en la rama `version-5.0.2`.** Añade a la 5.0.2 el botín en Registros y la comparación con el cofre del gremio. De la 5.0.2: Hechas la optimización, la estabilidad y las seis mejoras de calidad de vida (apartados
   propios, más abajo). Falta unirla a `main` y publicarla. Diseño en `docs/superpowers/specs/2027-01-01-calidad-de-vida-design.md`.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
@@ -36,7 +36,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | M1, fama en avalonianas | También afecta al registro de mazmorras. AlbionOnline-StatisticsAnalysis suma `satchelFame`, que aquí se ignora: es la causa probable. Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Releases 4.X.X | Publicarlas en GitHub sin marcarlas como `latest`: el aviso de actualización de la 5 consulta `releases/latest` |
-| Versión | `package.json` dice 5.0.2, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
+| Versión | `package.json` dice 5.0.3, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
 | `AGENTS.md` | No está en git |
 
 ## Cómo está organizado lo nuevo
