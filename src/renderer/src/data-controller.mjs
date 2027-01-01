@@ -32,8 +32,8 @@ export function createCombatDataController(
     bossPlayer: null,
     // Mazmorra cuyo detalle está abierto.
     dungeonId: null,
-    // Zonas cuyo botín se comprueba. Null mientras el usuario no elija: se usa la más reciente.
-    lootZoneIds: null
+    // Zonas que el usuario ha añadido (true) o quitado (false) de la comprobación del botín.
+    lootZoneChoices: {}
   }
   // Una entrada por dato global o por combinación de jugador y tipo de dato.
   // value: última respuesta; status: estado de carga para la interfaz.
@@ -94,9 +94,14 @@ export function createCombatDataController(
   }
 
   function getSelectedLootZones() {
-    if (ui.lootZoneIds !== null) return ui.lootZoneIds
-    const newestZone = resources.get('lootZones')?.value?.[0]
-    return newestZone ? [newestZone.id] : []
+    const zones = resources.get('lootZones')?.value ?? []
+    const selectedIds = []
+    for (let i = 0; i < zones.length; i++) {
+      // Todo lo de esta sesión se suele depositar junto. Sin nada de hoy, se propone la zona más reciente.
+      const isProposed = zones[i].isFromThisSession || (i === 0 && !zones[0].isFromThisSession)
+      if (ui.lootZoneChoices[zones[i].id] ?? isProposed) selectedIds.push(zones[i].id)
+    }
+    return selectedIds
   }
 
   // La lista visible incluye al local aunque no esté entre los miembros del grupo.
@@ -387,13 +392,8 @@ export function createCombatDataController(
     },
     // Añade o quita una zona de la comprobación del botín.
     toggleLootZone(zoneId) {
-      const selectedIds = getSelectedLootZones()
-      const remainingIds = []
-      for (const selectedId of selectedIds) {
-        if (selectedId !== zoneId) remainingIds.push(selectedId)
-      }
-      const wasSelected = remainingIds.length < selectedIds.length
-      ui.lootZoneIds = wasSelected ? remainingIds : [...selectedIds, zoneId]
+      const isSelected = getSelectedLootZones().includes(zoneId)
+      ui.lootZoneChoices = { ...ui.lootZoneChoices, [zoneId]: !isSelected }
       onChange('selection')
       return refresh()
     },

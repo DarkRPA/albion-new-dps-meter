@@ -65,5 +65,23 @@ function summarizeRecord(record:ZoneRecord):ZoneSummary{
     readChests,
     chestsByRarity,
     value: calculateLootValue(chests),
+    isFromThisSession: SESSION.zones.isFromThisSession(id),
   };
+}
+
+/**
+ * Prepara un registro para compartirlo fuera de la aplicación
+ * @param dungeon El registro
+ * @returns Su contenido en JSON, con la curación en positivo y sin más de dos decimales
+ */
+export function createDungeonExport(dungeon:ZoneDetail):string{
+  const players:ZoneDetail["players"] = [];
+  for(const player of dungeon.players){
+    players.push({ ...player, healing: Math.abs(player.healing), hps: Math.abs(player.hps) });
+  }
+  return JSON.stringify({ ...dungeon, players }, roundNumber, 2);
+}
+
+function roundNumber(_key:string, value:unknown):unknown{
+  return typeof value == "number" ? Math.round(value * 100) / 100 : value;
 }

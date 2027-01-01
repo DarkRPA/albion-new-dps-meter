@@ -3,7 +3,7 @@ import { createCombatDataController } from './data-controller.mjs'
 import { discordSummary, dungeonsHtml } from './dungeons-view.mjs'
 import { clock, esc, exact, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
-import { lootHtml } from './loot-view.mjs'
+import { checkVerdict, lootHtml } from './loot-view.mjs'
 
 // Este archivo presenta los datos y envía acciones del usuario.
 // data-controller.mjs se encarga de pedir y guardar las respuestas del back-end.
@@ -551,9 +551,10 @@ function markPressedButton(group, selectedValue) {
 
 function renderDungeons({ dungeonId }) {
   const dungeons = data.read('dungeons')
+  const detailKey = data.zoneDetailKey(dungeonId)
   const message = 'Todavía no hay mazmorras. Se registran solas al entrar en una.'
   const html = dungeons?.length
-    ? dungeonsHtml(dungeons, dungeonId, data.read(data.zoneDetailKey(dungeonId)))
+    ? dungeonsHtml(dungeons, dungeonId, data.read(detailKey), emptyResource(detailKey, 'Este registro ya no está disponible.'))
     : emptyList('dungeons', message)
   put('dungeon-list', html)
 }
@@ -571,7 +572,13 @@ function renderLoot() {
     const detail = data.read(data.zoneDetailKey(zoneId))
     if (detail) details.push(detail)
   }
-  put('loot-content', lootHtml(zones, selectedIds, details, data.read(data.lootCheckKey(selectedIds))))
+  const checkKey = data.lootCheckKey(selectedIds)
+  const check = data.read(checkKey)
+  const placeholder = emptyResource(checkKey, 'La comprobación no está disponible.')
+  put('loot-content', lootHtml(zones, selectedIds, details, check, placeholder))
+  // Región fija para los lectores de pantalla: el aviso visible se vuelve a crear en cada cambio.
+  const verdict = check?.guildTab ? checkVerdict(check).text : ''
+  if (node('loot-status').textContent !== verdict) node('loot-status').textContent = verdict
 }
 
 // Una lista vacía es un resultado correcto; que no haya llegado todavía, o que falle, no.

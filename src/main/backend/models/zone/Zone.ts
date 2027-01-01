@@ -83,10 +83,11 @@ export class Zone{
     }
 
     /**
-     * Una mazmorra estática tiene siempre el mismo ID, así que volver a ella más tarde es otra visita
+     * El ID de una instancia no se repite. El de un mapa normal o el de una mazmorra estática es siempre el mismo, así que
+     * volver más tarde es otra visita, con otros cofres
      * @returns true si volver al mismo ID significa volver a la misma visita
      */
-    public canBeResumed():boolean{
-        return this.kind != "staticDungeon";
+    public isInstance():boolean{
+        return this.isDungeon() && this.id.includes(INSTANCE_SEPARATOR);
     }
 }

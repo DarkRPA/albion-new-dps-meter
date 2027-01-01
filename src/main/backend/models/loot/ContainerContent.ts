@@ -38,9 +38,12 @@ export class ContainerContent{
      * Completa un objeto de este contenedor
      * @param worldId Su ID de mundo
      * @param item Sus datos
+     * @returns true si el objeto es de este contenedor
      */
-    public resolveItem(worldId:number, item:LootItem):void{
-        if(this.items.has(worldId)) this.items.set(worldId, item);
+    public resolveItem(worldId:number, item:LootItem):boolean{
+        if(!this.items.has(worldId)) return false;
+        this.items.set(worldId, item);
+        return true;
     }
 
     /**

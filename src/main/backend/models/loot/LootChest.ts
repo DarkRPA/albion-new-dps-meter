@@ -16,13 +16,15 @@ const RARITY_MARKS:ReadonlyArray<[string, ChestRarity]> = [
 export class LootChest{
     private opened:boolean = false;
     private content:ContainerContent|undefined;
+    private readAt:number|undefined;
 
     /**
      * @param number El orden en el que ha aparecido, desde 1
      * @param uniqueName Su nombre interno
      * @param rarity Su rareza. Si no se conoce, se deduce del nombre
+     * @param instanceKey Lo que lo identifica entre todas las visitas o undefined si su zona no es una instancia propia
      */
-    public constructor(public readonly number:number, private readonly uniqueName:string, private rarity:ChestRarity){
+    public constructor(public readonly number:number, private readonly uniqueName:string, private rarity:ChestRarity, private readonly instanceKey:string|undefined){
         if(rarity == "unknown") this.rarity = findRarityInName(uniqueName);
     }
 
@@ -50,6 +52,7 @@ export class LootChest{
     public setContent(content:ContainerContent):boolean{
         if(this.content != undefined || content.isEmpty()) return false;
         this.content = content;
+        this.readAt = Date.now();
         return true;
     }
 
@@ -61,6 +64,8 @@ export class LootChest{
             isOpened: this.opened,
             items: this.content?.getItems(),
             unknownItems: this.content?.getUnknownWorldIds().length ?? 0,
+            readAt: this.readAt,
+            instanceKey: this.instanceKey,
         };
     }
 }

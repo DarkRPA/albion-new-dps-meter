@@ -212,6 +212,18 @@ describe('Registro de una mazmorra', function () {
   })
 })
 
+describe('Muertes con la sesión en pausa', function () {
+  it('cuentan por separado, porque el tiempo de la mazmorra sigue', function () {
+    joinMap(FIRST_DUNGEON)
+    sendToChannel('pause')
+    knockDown(LOCAL_PLAYER.worldId)
+    advanceTime(300000)
+    knockDown(LOCAL_PLAYER.worldId)
+    sendToChannel('unpause')
+    expect(getEventTypes()).toEqual(['entered', 'death', 'death'])
+  })
+})
+
 describe('Registros en disco', function () {
   const folder: string = path.join(app.getPath(), 'mazmorras')
 
@@ -232,6 +244,8 @@ describe('Registros en disco', function () {
     mkdirSync(folder, { recursive: true })
     writeFileSync(path.join(folder, 'roto.json'), '{ esto no es JSON')
     writeFileSync(path.join(folder, 'otro.json'), '{}')
+    const brokenChests = { id: 'x', startedAt: 1, players: [], events: [], chests: [null] }
+    writeFileSync(path.join(folder, 'cofres.json'), JSON.stringify(brokenChests))
     SESSION.zones.reload()
 
     expect(getDungeons()).toHaveLength(1)
@@ -239,12 +253,19 @@ describe('Registros en disco', function () {
 
   it('exporta el registro completo', async function () {
     joinMap(FIRST_DUNGEON)
+    emitEvent(Events.HealthUpdate, {
+      affectedObjectId: LOCAL_PLAYER.worldId,
+      causerObjectId: LOCAL_PLAYER.worldId,
+      healthChange: 10.123,
+      causingSpellIndex: 1
+    })
     saveDialogState.filePath = path.join(mkdtempSync(path.join(tmpdir(), 'albion-')), 'm.json')
 
     expect(await invokeChannel('export-dungeon', getDungeons()[0].id)).toBe(true)
     expect(JSON.parse(readFileSync(saveDialogState.filePath, 'utf8'))).toMatchObject({
       kind: 'randomDungeon',
-      value: { silver: 0 }
+      value: { silver: 0 },
+      players: [{ healing: 10.12 }]
     })
   })
 })

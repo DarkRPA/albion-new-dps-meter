@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LootCheck, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
 import { discordSummary } from '../src/renderer/src/dungeons-view.mjs'
+import { checkVerdict } from '../src/renderer/src/loot-view.mjs'
 import { type ExpectedResult, playRecording, readExpectedResult } from './apoyo/reproductor'
 import { invokeChannel, startApplication } from './apoyo/sesion'
 
@@ -60,6 +61,8 @@ describe('Mazmorra simulada completa, con cofres y comprobación', function () {
 
     const check: LootCheck = invokeChannel('get-loot-check', [zones[0].id, zones[1].id])
     expect(check).toMatchObject({ guildTab: { name: 'Loot', unknownItems: 0 }, missingItems: 2 })
+    expect(check.unseenChests).toBe(1)
+    expect(checkVerdict(check).text).toBe('Faltan 2 de 6 tipos de objeto')
     expect(check.items).toHaveLength(expected.lootCheck.length)
     for (const item of expected.lootCheck) {
       expect(check.items).toContainEqual(expect.objectContaining(item))
@@ -70,7 +73,15 @@ describe('Mazmorra simulada completa, con cofres y comprobación', function () {
     const text: string = discordSummary(detail)
     expect(text).toContain('**Mazmorra avaloniana**')
     expect(text).toContain('Cofres: 5 de 6 abiertos (3 comunes, 1 poco común, 1 raro, 1 legendario)')
-    expect(text).toContain('**DPS de la party**')
+    expect(text).toContain('**DPS de la party** · ')
+    expect(text).toContain('1 objeto sin valor conocido')
     expect(text.length).toBeLessThan(2000)
+  })
+
+  it('solo dice que está todo si no queda ninguna duda', function () {
+    const complete = { items: [{}], missingItems: 0, pendingItems: 0, unseenChests: 0, unknownItems: 0 }
+    expect(checkVerdict(complete).text).toBe('Está todo')
+    expect(checkVerdict({ ...complete, unseenChests: 1 }).text).toBe('Está todo lo que se pudo ver')
+    expect(checkVerdict({ ...complete, pendingItems: 1 }).text).toBe('Sin comprobar 1 de 1 tipo de objeto')
   })
 })

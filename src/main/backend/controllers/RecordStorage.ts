@@ -69,8 +69,17 @@ export class RecordStorage{
     }
 }
 
+function areObjects(values:Array<unknown>):boolean{
+    for(const value of values){
+        if(typeof value != "object" || value == null) return false;
+    }
+    return true;
+}
+
 function isZoneRecord(value:unknown):value is ZoneRecord{
-    const record = value as Partial<ZoneRecord>|null;
-    const hasLists:boolean = Array.isArray(record?.chests) && Array.isArray(record.events) && Array.isArray(record.players);
-    return hasLists && typeof record?.id == "string" && typeof record.startedAt == "number";
+    if(typeof value != "object" || value == null) return false;
+    const { id, startedAt, chests, events, players } = value as Partial<ZoneRecord>;
+    if(typeof id != "string" || typeof startedAt != "number") return false;
+    if(!Array.isArray(chests) || !Array.isArray(events) || !Array.isArray(players)) return false;
+    return areObjects([...chests, ...events, ...players]);
 }

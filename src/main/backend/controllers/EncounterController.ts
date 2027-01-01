@@ -9,12 +9,6 @@ import { Mob } from "../models/entities/Mob";
 import { Player } from "../models/entities/Player";
 
 /**
- * Albion puede avisar dos veces de una misma caída, al derribar al jugador y al quedar inconsciente. Los avisos que
- * lleguen en este margen se consideran la misma muerte
- */
-const DEATH_GROUPING_TIME_MS = 10000;
-
-/**
  * Tiempo sin golpes entre la party y el boss que se considera un abandono. Un combate puede tener pausas largas, por ejemplo
  * mientras el boss es invulnerable: en la mazmorra simulada llegan a 45 s
  */
@@ -61,16 +55,13 @@ export class EncounterController{
      * Registra una muerte, salvo que sea otro aviso de la última caída. Las muertes en un boss cuentan también en la sesión
      * @param player La víctima
      * @param death La muerte
-     * @returns true si se ha registrado, false si era otro aviso de la última caída
      */
-    public registerDeath(player:Player, death:Muerte):boolean{
+    public registerDeath(player:Player, death:Muerte):void{
         const sessionDeaths:Array<Muerte> = this.getSessionDeaths(player);
-        const lastDeath:Muerte|undefined = sessionDeaths.at(-1);
-        if(lastDeath != undefined && death.momento - lastDeath.momento < DEATH_GROUPING_TIME_MS) return false;
+        if(death.isSameFallAs(sessionDeaths.at(-1))) return;
 
         sessionDeaths.push(death);
         this.activeBoss?.getCombatant(player).deaths.push(death);
-        return true;
     }
 
     /**

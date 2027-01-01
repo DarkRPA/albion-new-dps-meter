@@ -306,10 +306,9 @@ export class SessionController{
         const timestamp:number = this.programTime.elapsedTime();
         const recap:Array<DeathRecapEvent> = victim.recentHealth.createRecap(timestamp);
         const death:Muerte = new Muerte(timestamp, attackerWorldId, attackerName, recap);
-        if(this.encounters.registerDeath(victim, death)){
-            this.zones.getCurrentVisit()?.registerDeath(victim, death);
-            this.zones.registerChange();
-        }
+        this.encounters.registerDeath(victim, death);
+        this.zones.getCurrentVisit()?.registerDeath(victim, death);
+        this.zones.registerChange();
         this.changes.registerPlayerChange(victim.getName(), "deaths");
     }
 

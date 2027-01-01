@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION } from '../src/main/backend/session'
 import type { LootCheck, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
 import {
@@ -67,6 +67,16 @@ function checkAll(): LootCheck {
     ids.push(zone.id)
   }
   return invokeChannel('get-loot-check', ids)
+}
+
+afterEach(function restoreClock() {
+  vi.restoreAllMocks()
+})
+
+/** Avanza la fecha del ordenador, que distingue si la pestaña se leyó antes o después que el cofre */
+function advanceDate(milliseconds: number): void {
+  const now: number = Date.now() + milliseconds
+  vi.spyOn(Date, 'now').mockReturnValue(now)
 }
 
 describe('Contenido de los cofres', function () {
@@ -202,5 +212,80 @@ describe('Comprobación en el cofre del gremio', function () {
     emitEvent(Events.GuildVaultInfo, { vaultGuids: [LOOT_TAB], vaultNames: ['Loot'] })
     openContainer(VAULT_ID, [RUNES], LOOT_TAB)
     expect(checkAll().guildTab?.unknownItems).toBe(1)
+  })
+})
+
+describe('Fiabilidad de la comprobación', function () {
+  it('avisa de los cofres sin ver y de los objetos sin identificar', function () {
+    showChest(CHEST_ID, 3)
+    showItems([RUNES])
+    openContainer(CHEST_ID, [RUNES, STAFF])
+    showChest(51, 0)
+    emitEvent(Events.UpdateLootChest, { objectId: 51, state: 7 })
+    openGuildTab([RUNES])
+
+    expect(checkAll()).toMatchObject({ missingItems: 0, unseenChests: 1, unknownItems: 1 })
+  })
+
+  it('no usa una pestaña leída antes de abrir el cofre', function () {
+    openGuildTab([RUNES])
+    advanceDate(1000)
+    joinMap(FIRST_DUNGEON)
+    lootChest([RUNES, STAFF])
+    expect(checkAll()).toMatchObject({ missingItems: 0, pendingItems: 2 })
+
+    advanceDate(1000)
+    openGuildTab([RUNES])
+    expect(checkAll()).toMatchObject({ missingItems: 1, pendingItems: 0 })
+  })
+
+  it('actualiza un montón ampliado cuyos datos llegan después de reabrir la pestaña', function () {
+    lootChest([RUNES])
+    const stack: TestItem = { ...RUNES, quantity: 7 }
+    openGuildTab([stack])
+    openContainer(VAULT_ID, [{ ...stack, worldId: 1001 }], LOOT_TAB)
+    showItems([{ ...RUNES, worldId: 1001 }])
+    expect(checkAll().items[0]).toMatchObject({ status: 'present', foundQuantity: 10 })
+  })
+
+  it('en otro mapa, los mismos ID no cambian la pestaña leída', function () {
+    lootChest([RUNES])
+    openGuildTab([RUNES])
+    joinMap(AVALONIAN_ROAD)
+    showItems([{ ...STAFF, worldId: 1001 }])
+    expect(checkAll().items[0].status).toBe('present')
+  })
+
+  it('no da nada por perdido si la pestaña tiene objetos sin identificar', function () {
+    lootChest([STAFF])
+    joinMap(OPEN_WORLD_MAP)
+    emitEvent(Events.GuildVaultInfo, { vaultGuids: [LOOT_TAB], vaultNames: ['Loot'] })
+    openContainer(VAULT_ID, [{ ...STAFF, worldId: 1002 }], LOOT_TAB)
+    expect(checkAll().items[0].status).toBe('pending')
+  })
+
+  it('avisa si en la pestaña hay más de lo que salió en las zonas elegidas', function () {
+    lootChest([RUNES])
+    openGuildTab([{ ...RUNES, quantity: 90 }])
+    expect(checkAll().hasSurplus).toBe(true)
+  })
+
+  it('cada viaje al mismo mapa abierto es un registro distinto', function () {
+    joinMap(AVALONIAN_ROAD)
+    lootChest([RUNES])
+    joinMap(OPEN_WORLD_MAP)
+    joinMap(AVALONIAN_ROAD)
+    lootChest([RUNES])
+    expect(getZones()).toHaveLength(2)
+    expect(getZones()[0].chestsByRarity.legendary).toBe(1)
+  })
+
+  it('no cuenta dos veces un cofre visto antes y después de reabrir la aplicación', function () {
+    lootChest([STAFF])
+    SESSION.zones.reload()
+    joinMap(FIRST_DUNGEON)
+    lootChest([STAFF])
+    expect(getZones()).toHaveLength(2)
+    expect(checkAll().items[0].quantity).toBe(1)
   })
 })

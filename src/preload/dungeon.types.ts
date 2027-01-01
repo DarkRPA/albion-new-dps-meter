@@ -40,6 +40,10 @@ export interface ChestRecord {
   items?: LootItem[];
   /** Montones de los que Albion no ha enviado los datos. */
   unknownItems: number;
+  /** Fecha en la que se vio el contenido, en milisegundos desde 1970. */
+  readAt?: number;
+  /** Solo en las zonas con instancia propia: identifica el cofre aunque aparezca en dos registros. */
+  instanceKey?: string;
 }
 
 export type ZoneEventType =
@@ -97,12 +101,14 @@ export interface ZoneSummary
   readChests: number;
   chestsByRarity: Record<ChestRarity, number>;
   value: LootValue;
+  /** Si la visita es posterior a la apertura de la aplicación. */
+  isFromThisSession: boolean;
 }
 export interface ZoneDetail extends ZoneRecord {
   value: LootValue;
 }
 
-/** "pending" hasta que se abre una pestaña del cofre del gremio. */
+/** "pending" si la pestaña del gremio no permite saberlo: no se ha abierto, se leyó antes que el cofre o está incompleta. */
 export type LootStatus = "pending" | "present" | "missing";
 export interface LootCheckSource {
   recordId: string;
@@ -128,5 +134,14 @@ export interface LootCheck {
   guildTab?: GuildTabReading;
   /** Primero los que faltan. */
   items: LootCheckItem[];
+  /** Tipos de objeto que faltan, en todo o en parte. */
   missingItems: number;
+  /** Tipos de objeto que no se han podido comprobar. */
+  pendingItems: number;
+  /** Cofres abiertos por otro, cuyo contenido no se ha visto. */
+  unseenChests: number;
+  /** Montones de los cofres de los que Albion no ha enviado los datos. */
+  unknownItems: number;
+  /** Si hay más cantidad de la que salió en las zonas elegidas, lo que indica que se ha depositado botín de otra. */
+  hasSurplus: boolean;
 }

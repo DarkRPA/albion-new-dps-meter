@@ -126,11 +126,20 @@ describe('Consultas de la interfaz', function () {
   })
 })
 
+interface StoredZone {
+  id: string
+  isFromThisSession: boolean
+}
+
 describe('Pantallas con registros guardados', function () {
+  const storedZones: Array<StoredZone> = [
+    { id: 'nueva', isFromThisSession: false },
+    { id: 'antigua', isFromThisSession: false }
+  ]
   const requestedChecks: Array<Array<string>> = []
   const api = {
-    async getLootZones(): Promise<Array<{ id: string }>> {
-      return [{ id: 'nueva' }, { id: 'antigua' }]
+    async getLootZones(): Promise<Array<StoredZone>> {
+      return storedZones
     },
     async getLootCheck(recordIds: Array<string>): Promise<{ items: [] }> {
       requestedChecks.push(recordIds)
@@ -162,5 +171,28 @@ describe('Pantallas con registros guardados', function () {
 
     expect(requestedChecks).toContainEqual(['nueva', 'antigua'])
     expect(requestedChecks.at(-1)).toEqual(['antigua'])
+  })
+
+  it('eligen todas las zonas de la sesión, también las que aparecen tras cambiar la selección', async function () {
+    const zones: Array<StoredZone> = [
+      { id: 'b', isFromThisSession: true },
+      { id: 'a', isFromThisSession: true },
+      { id: 'ayer', isFromThisSession: false }
+    ]
+    const controller = createCombatDataController({
+      ...api,
+      async getLootZones() {
+        return [...zones]
+      }
+    })
+    controller.start()
+    await controller.setSection('Botín')
+    await finishPendingRequests()
+    expect(controller.getSelectedLootZones()).toEqual(['b', 'a'])
+
+    await controller.toggleLootZone('a')
+    zones.unshift({ id: 'c', isFromThisSession: true })
+    await controller.invalidate({ areas: ['loot'] })
+    expect(controller.getSelectedLootZones()).toEqual(['c', 'b'])
   })
 })

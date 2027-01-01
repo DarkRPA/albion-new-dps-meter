@@ -33,6 +33,8 @@ export class LootController{
     /** Los nombres de las pestañas del cofre del gremio, por su GUID */
     private readonly guildTabNames:Map<string, string> = new Map();
     private lastGuildTab:OpenedGuildTab|undefined;
+    /** El contenido de la última pestaña mientras se siga en su mapa, donde sus ID's de mundo son válidos */
+    private nearbyGuildContent:ContainerContent|undefined;
 
     public constructor(private readonly zones:ZoneController, private readonly changes:ChangeController){}
 
@@ -41,6 +43,7 @@ export class LootController{
         this.discoveredItems.clear();
         this.waitingContents.clear();
         this.guildTabNames.clear();
+        this.nearbyGuildContent = undefined;
     }
 
     /**
@@ -78,6 +81,9 @@ export class LootController{
         const lootItem:LootItem = createLootItem(discoveredItem);
         this.discoveredItems.set(worldId, lootItem);
 
+        //Al ampliar un montón depositado conserva su ID. El contenido de los cofres, en cambio, es el de la primera vez
+        if(this.nearbyGuildContent?.resolveItem(worldId, lootItem)) this.changes.registerSessionChange("loot");
+
         const waitingContents:Array<ContainerContent>|undefined = this.waitingContents.get(worldId);
         if(waitingContents == undefined) return;
 
@@ -107,6 +113,7 @@ export class LootController{
         }else if(guildTabName != undefined){
             const content:ContainerContent = new ContainerContent(slotWorldIds);
             this.fillContent(content);
+            this.nearbyGuildContent = content;
             this.lastGuildTab = { name: guildTabName, readAt: Date.now(), content };
             this.registerLootChange();
         }

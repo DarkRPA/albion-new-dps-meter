@@ -42,32 +42,42 @@ export function zoneTitle({ kind, mode, zoneName }) {
 }
 
 export function zoneDate({ startedAt }) {
-  return new Date(startedAt).toLocaleString('es-ES', {
+  const date = new Date(startedAt)
+  const isThisYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleString('es-ES', {
     day: 'numeric',
     month: 'short',
+    year: isThisYear ? undefined : 'numeric',
     hour: '2-digit',
     minute: '2-digit'
   })
 }
 
-export function dungeonsHtml(dungeons, openId, detail) {
+// detailPlaceholder se muestra mientras no haya detalle: cargando o con un error.
+export function dungeonsHtml(dungeons, openId, detail, detailPlaceholder) {
   let html = ''
   for (const dungeon of dungeons) {
-    html += dungeonRecord(dungeon, dungeon.id === openId, detail)
+    html += dungeonRecord(dungeon, dungeon.id === openId, detail ? dungeonDetail(detail) : detailPlaceholder)
   }
   return html
 }
 
-function dungeonRecord(dungeon, isOpen, detail) {
+function dungeonRecord(dungeon, isOpen, detailHtml) {
   const state = dungeon.isActive ? '<span class="green">En curso</span> · ' : ''
   const floors = dungeon.floors > 1 ? ` · ${dungeon.floors} pisos` : ''
-  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-dungeon="${esc(dungeon.id)}" aria-expanded="${isOpen}">${esc(zoneTitle(dungeon))}</button></h3><span class="muted small">${state}${esc(zoneDate(dungeon))}${floors}</span></div>${dungeonFacts(dungeon)}${isOpen ? dungeonDetail(detail) : ''}</section>`
+  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-dungeon="${esc(dungeon.id)}" aria-expanded="${isOpen}">${esc(zoneTitle(dungeon))}</button></h3><span class="muted small">${state}${esc(zoneDate(dungeon))}${floors}</span></div>${dungeonFacts(dungeon)}${isOpen ? detailHtml : ''}</section>`
 }
 
 function dungeonFacts(dungeon) {
   const { durationMs, fame, crediFame, totalChests, openedChests, value } = dungeon
   const chests = totalChests ? `${openedChests} de ${totalChests} abiertos` : 'ninguno'
-  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span><span>Fama<b class="red">${fmt(fame)}</b></span><span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b></span></div>${rarityLine(dungeon.chestsByRarity)}`
+  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span><span>Fama<b class="red">${fmt(fame)}</b></span><span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b>${unvaluedNote(value)}</span></div>${rarityLine(dungeon.chestsByRarity)}`
+}
+
+// Sin este aviso, el total parecería completo.
+function unvaluedNote({ unvaluedItems }) {
+  if (!unvaluedItems) return ''
+  return ` (${unvaluedItems} ${unvaluedItems === 1 ? 'objeto' : 'objetos'} sin valor conocido)`
 }
 
 function rarityLine(chestsByRarity) {
@@ -84,7 +94,6 @@ function chestCount(rarity, count) {
 }
 
 function dungeonDetail(detail) {
-  if (!detail) return '<p class="skills-empty">Cargando…</p>'
   return `<div class="record-tools"><button class="tool" data-action="export-dungeon">Exportar a JSON</button><button class="tool" data-action="copy-dungeon">Copiar para Discord</button></div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
 }
 
@@ -205,14 +214,14 @@ export function discordSummary(detail) {
     `Tiempo: ${clock(durationMs)}${floors > 1 ? ` · ${floors} pisos` : ''}`,
     `Fama: ${fmt(fame)} · Credifama: ${fmt(crediFame)}`,
     `Cofres: ${openedChests} de ${chests.length} abiertos${rarities.length ? ` (${rarities.join(', ')})` : ''}`,
-    `Valor aproximado: ${fmt(value.silver)}`
+    `Valor aproximado: ${fmt(value.silver)}${unvaluedNote(value)}`
   ]
   const defeatedBosses = []
   for (const { type, name } of events) {
     if (type === 'bossDefeated') defeatedBosses.push(name ?? 'Boss desconocido')
   }
   if (defeatedBosses.length) lines.push(`Bosses: ${defeatedBosses.join(', ')}`)
-  if (players.length) lines.push('', '**DPS de la party**')
+  if (players.length) lines.push('', `**DPS de la party** · ${fmt(totalOf(players, 'combatDps'))}/s entre todos`)
   for (const { name, damage, combatDps, deaths } of players) {
     const deathText = deaths ? ` · ${deaths} ${deaths === 1 ? 'muerte' : 'muertes'}` : ''
     lines.push(`${name}: ${fmt(combatDps)}/s · ${fmt(damage)} de daño${deathText}`)

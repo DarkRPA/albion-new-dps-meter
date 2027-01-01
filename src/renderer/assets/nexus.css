@@ -1219,3 +1219,5 @@ body {
   #albion-nexus #dungeons-view,
   #albion-nexus #loot-view { padding: 18px; }
 }
+#albion-nexus .guild-tab ul { margin: 6px 0 0; padding-left: 18px; color: var(--gold); font-size: 12px; }
+#albion-nexus .loot-table td small { display: block; font-size: 11px; }

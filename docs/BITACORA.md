@@ -2,9 +2,12 @@
 
 Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
-## Estado actual (2026-12-30)
+## Estado actual (2027-01-01)
 
-- Rama de trabajo: `registro-combate`, creada desde `arreglos-revision`, que a su vez sale de `main`. Sin push ni pull request.
+- Rama de trabajo: `registro-mazmorras`, creada desde `registro-combate`, que sale de `arreglos-revision` y esta de `main`.
+  Sin push ni pull request.
+- **Hechos: registro de mazmorras y control del botín** (pantallas Mazmorras y Botín). Diseño aprobado en
+  `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
@@ -18,10 +21,12 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | Prueba en el juego | Cambio de mapa con party, mists o dragón, modo Boss, reinicio, doble clic en pausa y tabla de habilidades en ambas métricas |
 | **Bosses automáticos en el juego** | Pelear con un boss conocido y comprobar que el nombre es correcto (`MOB_INDEX_OFFSET`, 16) y que termina como "Derrotado" al morir. Solo está probado con la mazmorra simulada |
 | **Repaso de muertes en el juego** | Comprobar que incluye el golpe mortal. Si Albion avisa de la muerte antes que del golpe, faltaría |
+| **Mazmorras y botín en el juego** | Abrir la aplicación con `ALBION_RECORD_DUNGEON=1`, hacer una mazmorra de varios pisos, abrir cofres y la pestaña del gremio. Revisar `mazmorra.jsonl`, en la carpeta de datos: rarezas, que el `objectId` de `AttachItemContainer` sea el del cofre, que `privateContainerGuid` sea el de la pestaña y que la cantidad y el valor sean correctos. Solo está probado con la simulación |
+| Quién se llevó cada objeto | Albion envía `OtherGrabbedLoot` con el nombre del jugador. Ya se graba con `ALBION_RECORD_DUNGEON` |
 | Sesiones guardadas | Guardar resúmenes en disco, compararlos y consultar a quien salió de la party. Sus datos ya se conservan en `Encounter` |
 | Dividir `renderer.js` | Un archivo por pantalla |
 | Plata y botín por hora | `ao-network-revitalized` ya da nombre a esos eventos |
-| M1, fama en avalonianas | Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
+| M1, fama en avalonianas | También afecta al registro de mazmorras. AlbionOnline-StatisticsAnalysis suma `satchelFame`, que aquí se ignora: es la causa probable. Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
 | Versión | `package.json` dice 4.1.1, pero la última release es la 4.2.0. Hay que publicar con una versión mayor o el aviso de actualización saldrá siempre |
@@ -44,6 +49,13 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - Historial de bosses: en `EncounterController`, solo en memoria. "Reiniciar" no lo borra. Se exporta a JSON desde la vista.
 - `ConfigController`: preferencias en `config.json`, en la carpeta de datos de la aplicación.
 - `NetworkController`: consulta la última release en GitHub. Se puede desactivar en Ajustes.
+- `ZoneController`: en qué zona está el jugador y todas las visitas. `ZoneVisit` es una visita, con su propio reloj y su propio
+  `Encounter`, así que "Reiniciar" y el modo Boss no la afectan. `Zone` reconoce el tipo de mapa.
+- `LootController`: relaciona cofres, contenedores y objetos, y guarda la última pestaña del gremio. `compareLoot` compara.
+- `RecordStorage`: un JSON por registro en `mazmorras/`, en la carpeta de datos. El mundo abierto solo se guarda si se ha visto
+  el contenido de un cofre.
+- `dungeons-view.mjs` y `loot-view.mjs`: las pantallas nuevas. `format.mjs`: formatos comunes.
+- `DungeonRecorder`: grabadora de diagnóstico de mazmorras y botín.
 - `FameRecorder`: grabadora de diagnóstico para M1.
 
 ## Mazmorra simulada
@@ -52,9 +64,12 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   totales del simulador, que son los que debe obtener el medidor.
 - `ALBION_REPLAY=tests/datos/avaloniana-boss.jsonl` abre la aplicación con esa grabación en vez de escuchar la red. Se
   reproduce a velocidad real: el boss empieza en el minuto 1 y cae en el 6:18. En la otra, la primera muerte es en el 1:08.
+- `avaloniana-botin.jsonl`: mazmorra de dos pisos con cofres, un camino de Ávalon y el cofre del gremio, donde faltan un bastón y
+  20 runas. El combate es del simulador; la fama y el botín los añade el script.
 - `python3 scripts/grabarMazmorra.py` las vuelve a crear. Necesita `numpy` y el simulador en `entorno/`, que no está en git.
   Usa la táctica por reglas. **No se utiliza la red neuronal**: no consiguió completar la mazmorra (decisión del usuario).
 - El simulador no genera fama ni demuestra que los paquetes reales lleguen igual.
+- `node scripts/generarDatosZonas.mts ARCHIVO` actualiza `zonas.json` desde `cluster/world.json` del mismo repositorio.
 - `node scripts/generarDatosMobs.mts CARPETA` actualiza `mobs.json`. La carpeta debe tener `mobs.json` y `localization.json`
   de https://github.com/ao-data/ao-bin-dumps. Hay que repetirlo cuando Albion se actualice, y después volver a grabar.
 
@@ -72,6 +87,12 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   estar permitida.
 - La gráfica de un boss va por intervalos de 5 s, pues un boss suele ser un único pull.
 
+- **Sin mapa de la mazmorra** (decisión del usuario).
+- El botín se compara solo con la última pestaña abierta del gremio, sin descontar lo que hubiera: está vacía antes de depositar
+  (decisión del usuario). Las bolsas de plata (`_SILVERBAG_`) se ignoran por completo.
+- El contenido de un cofre es el de la primera vez que se ve. Lo que otro saque antes no queda registrado.
+- Otro mapa del mismo tipo es otro piso solo en aleatorias, expediciones y Abyssal Depths; en las demás es otra mazmorra.
+- Volver a una mazmorra la reabre, salvo que se haya cerrado la aplicación: entonces empieza otro registro.
 - Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`, en `EncounterController`).
 - Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.
 - El DPS de un pull se reparte en 4 s como mínimo, también mientras el pull sigue abierto.

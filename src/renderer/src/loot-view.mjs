@@ -14,11 +14,12 @@ import { esc, exact, fmt } from './format.mjs'
 // El estado se lee también en el texto, para no depender de distinguir el rojo del verde.
 const statusLabels = { missing: '✗ Falta', present: '✓ Está', pending: 'Sin comprobar' }
 
-export function lootHtml(zones, selectedIds, details, check) {
+// checkPlaceholder se muestra mientras no haya comprobación: cargando o con un error.
+export function lootHtml(zones, selectedIds, details, check, checkPlaceholder) {
   if (!selectedIds.length) {
     return `${zonePicker(zones, selectedIds)}<p class="skills-empty">Elige al menos una zona.</p>`
   }
-  const checkHtml = check ? checkSection(check, details) : '<p class="skills-empty">Cargando…</p>'
+  const checkHtml = check ? checkSection(check, details) : checkPlaceholder
   return `${zonePicker(zones, selectedIds)}${checkHtml}${chestSections(details)}`
 }
 
@@ -37,30 +38,64 @@ function checkSection(check, details) {
     rows += checkRow(item, details)
   }
   const table = rows
-    ? `<div class="table-scroll"><table class="loot-table" aria-label="Comprobación del botín"><thead><tr><th>ESTADO</th><th>OBJETO</th><th>EN EL GREMIO</th><th>VALOR</th><th>SALIÓ EN</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-scroll"><table class="loot-table" aria-label="Comprobación del botín"><thead><tr><th>ESTADO</th><th>OBJETO</th><th>EN EL GREMIO</th><th title="De lo que falta o, si está todo, del total">VALOR</th><th>SALIÓ EN</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<p class="skills-empty">Estos cofres no tenían objetos que registrar.</p>'
-  return `${guildTabNotice(check)}${table}`
+  return `${guildTabNotice(check, details)}${table}`
 }
 
-function guildTabNotice({ guildTab, items, missingItems }) {
+function guildTabNotice(check, details) {
+  const { guildTab } = check
   if (!guildTab) {
     return '<p class="guild-tab">Abre en el cofre del gremio la pestaña donde se ha depositado el botín. La comprobación es automática.</p>'
   }
   const readTime = new Date(guildTab.readAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
-  const result = missingItems
-    ? `<b class="red">Faltan ${missingItems} de ${items.length} objetos</b>`
-    : '<b class="green">Está todo</b>'
-  const warning = guildTab.unknownItems
-    ? ` <span class="red">La pestaña tiene ${unidentifiedItems(guildTab.unknownItems)}: vuelve a abrirla antes de dar algo por perdido.</span>`
-    : ''
-  return `<p class="guild-tab ${missingItems ? 'missing' : 'present'}">${result} · Pestaña «${esc(guildTab.name)}», leída a las ${readTime}. <span class="muted">Si se deposita algo más, vuelve a abrirla.</span>${warning}</p>`
+  const { text, color, status } = checkVerdict(check)
+  const scope = details.length === 1 ? zoneTitle(details[0]) : `${details.length} zonas`
+  let warnings = ''
+  for (const warning of checkWarnings(check)) {
+    warnings += `<li>${esc(warning)}</li>`
+  }
+  return `<div class="guild-tab ${status}"><p><b class="${color}">${esc(text)}</b> · ${esc(scope)} · Pestaña «${esc(guildTab.name)}», leída a las ${readTime}. <span class="muted">Si se deposita algo más, vuelve a abrirla.</span></p>${warnings ? `<ul>${warnings}</ul>` : ''}</div>`
+}
+
+// Solo dice que está todo si no queda ninguna duda.
+export function checkVerdict({ items, missingItems, pendingItems, unseenChests, unknownItems }) {
+  const total = `${items.length} ${items.length === 1 ? 'tipo' : 'tipos'} de objeto`
+  if (missingItems) {
+    return { text: `${missingItems === 1 ? 'Falta' : 'Faltan'} ${missingItems} de ${total}`, color: 'red', status: 'missing' }
+  }
+  if (pendingItems) return { text: `Sin comprobar ${pendingItems} de ${total}`, color: 'gold', status: '' }
+  if (unseenChests || unknownItems) return { text: 'Está todo lo que se pudo ver', color: 'gold', status: '' }
+  return { text: 'Está todo', color: 'green', status: 'present' }
+}
+
+function checkWarnings({ guildTab, pendingItems, unseenChests, unknownItems, hasSurplus }) {
+  const warnings = []
+  if (guildTab.unknownItems) {
+    warnings.push(`La pestaña tiene ${unidentifiedItems(guildTab.unknownItems)}. Vuelve a abrirla.`)
+  } else if (pendingItems) {
+    warnings.push('La pestaña se leyó antes de abrir algunos cofres. Vuelve a abrirla.')
+  }
+  if (unseenChests) {
+    const chests = unseenChests === 1 ? '1 cofre abierto' : `${unseenChests} cofres abiertos`
+    warnings.push(`No has visto el contenido de ${chests}.`)
+  }
+  if (unknownItems) warnings.push(`En los cofres había ${unidentifiedItems(unknownItems)}.`)
+  if (hasSurplus) {
+    warnings.push('Hay más cantidad de la que salió en las zonas elegidas. Si se ha depositado botín de otra, elígela también.')
+  }
+  return warnings
 }
 
 function checkRow(item, details) {
   const { status, quantity, foundQuantity, estimatedValue, sources } = item
   const quantityText = status === 'pending' ? `— de ${exact(quantity)}` : `${exact(foundQuantity)} de ${exact(quantity)}`
-  const value = estimatedValue ? fmt(estimatedValue * quantity) : '—'
-  return `<tr class="${status}"><td><span class="item-status">${statusLabels[status]}</span></td><td><div class="item-cell">${itemImage(item)}<span class="item-name">${esc(itemLabel(item))}</span></div></td><td>${quantityText}</td><td>${value}</td><td>${esc(describeSources(sources, details))}</td></tr>`
+  // En lo que falta interesa cuánto se ha perdido, no cuánto valía todo.
+  const missingQuantity = quantity - foundQuantity
+  const valuedQuantity = status === 'missing' ? missingQuantity : quantity
+  const value = estimatedValue ? fmt(estimatedValue * valuedQuantity) : '—'
+  const missingText = status === 'missing' ? `<small class="red">Faltan ${exact(missingQuantity)}</small>` : ''
+  return `<tr class="${status}"><td><span class="item-status">${statusLabels[status]}</span></td><td><div class="item-cell">${itemImage(item)}<span class="item-name">${esc(itemLabel(item))}</span></div></td><td>${quantityText}${missingText}</td><td>${value}</td><td>${esc(describeSources(sources, details))}</td></tr>`
 }
 
 // Con varias zonas elegidas, el número del cofre no basta para saber cuál es.

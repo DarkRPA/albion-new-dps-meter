@@ -58,7 +58,7 @@ export class ZoneController{
         //Reconectarse en la misma zona no es salir de ella
         if(currentVisit?.getZone().id == zone.id) return currentVisit;
 
-        if(zone.canBeResumed()){
+        if(zone.isInstance()){
             for(const visit of this.visits){
                 if(visit.hasVisited(zone)) return visit;
             }
@@ -105,6 +105,17 @@ export class ZoneController{
             if(isWorthKeeping(visit)) records.push(visit.createRecord());
         }
         return records.sort(compareByStart);
+    }
+
+    /**
+     * @param recordId El identificador del registro
+     * @returns true si la visita es posterior a la apertura de la aplicación
+     */
+    public isFromThisSession(recordId:string):boolean{
+        for(const visit of this.visits){
+            if(visit.id == recordId) return true;
+        }
+        return false;
     }
 
     /**

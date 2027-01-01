@@ -136,12 +136,17 @@ export class ZoneVisit{
     }
 
     /**
+     * Registra una muerte, salvo que sea otro aviso de la última caída. Lo decide con su propio reloj, pues el de la sesión se
+     * detiene en las pausas
      * @param victim El miembro de la party que ha muerto
      * @param death Su muerte, con el momento de la sesión
      */
     public registerDeath(victim:Player, death:Muerte):void{
+        const deaths:Array<Muerte> = this.encounter.getCombatant(victim).deaths;
         const zoneDeath:Muerte = new Muerte(this.getElapsedTime(), death.causante, death.nombre, death.repaso);
-        this.encounter.getCombatant(victim).deaths.push(zoneDeath);
+        if(zoneDeath.isSameFallAs(deaths.at(-1))) return;
+
+        deaths.push(zoneDeath);
         this.addEvent({ type: "death", name: victim.getName(), attackerName: death.nombre || undefined });
     }
 
@@ -156,8 +161,10 @@ export class ZoneVisit{
         const knownChest:LootChest|undefined = this.findChest(worldId);
         if(knownChest != undefined) return knownChest;
 
-        const newChest:LootChest = new LootChest(this.chests.size + 1, uniqueName, rarity);
-        this.chests.set(this.createChestKey(worldId), newChest);
+        const chestKey:string = this.createChestKey(worldId);
+        const instanceKey:string|undefined = this.zone.isInstance() ? chestKey : undefined;
+        const newChest:LootChest = new LootChest(this.chests.size + 1, uniqueName, rarity, instanceKey);
+        this.chests.set(chestKey, newChest);
         if(this.mode == "unknown") this.mode = findMode(uniqueName);
         return newChest;
     }

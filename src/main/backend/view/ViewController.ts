@@ -29,7 +29,7 @@ import {
   isMapLoaded,
   isPaused,
 } from "./SessionQueries";
-import { getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
+import { createDungeonExport, getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
 import type { CombatDataChanged, UpdateStatus } from "../../../preload/combat.types";
 import type { ZoneDetail } from "../../../preload/dungeon.types";
 
@@ -115,7 +115,7 @@ export class ViewController{
      * @returns true si se ha guardado, false si el usuario ha cancelado
      */
     private exportBossHistory():Promise<boolean>{
-      return this.exportToJson("bosses.json", getBossHistory());
+      return this.exportToJson("bosses.json", JSON.stringify(getBossHistory(), null, 2));
     }
 
     /**
@@ -129,23 +129,25 @@ export class ViewController{
       const dungeon:ZoneDetail|undefined = getZoneDetail(undefined, recordId);
       if(dungeon == undefined) throw new Error(`No existe el registro ${recordId}`);
 
-      const startDate:string = new Date(dungeon.startedAt).toISOString().slice(0, 10);
-      return this.exportToJson(`mazmorra-${startDate}.json`, dungeon);
+      //El formato sueco es el de ISO, pero con la hora local: 2027-01-01 21:14
+      const startDate:string = new Date(dungeon.startedAt).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+      const fileName:string = `mazmorra-${startDate.replace(" ", "-").replace(":", "")}.json`;
+      return this.exportToJson(fileName, createDungeonExport(dungeon));
     }
 
     /**
      * @param defaultFileName El nombre que se propone al usuario
-     * @param content Lo que se guarda
+     * @param content El texto que se guarda
      * @returns true si se ha guardado, false si el usuario ha cancelado
      */
-    private async exportToJson(defaultFileName:string, content:unknown):Promise<boolean>{
+    private async exportToJson(defaultFileName:string, content:string):Promise<boolean>{
       const chosenFile = await dialog.showSaveDialog(this.baseWindow, {
         defaultPath: defaultFileName,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if(chosenFile.canceled) return false;
 
-      await writeFile(chosenFile.filePath, JSON.stringify(content, null, 2));
+      await writeFile(chosenFile.filePath, content);
       return true;
     }
 
