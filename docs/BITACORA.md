@@ -15,7 +15,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
 - **Versión 5.0.3, en la rama `version-5.0.2`.** Añade a la 5.0.2 el botín en Registros y la comparación con el cofre del gremio. De la 5.0.2: Hechas la optimización, la estabilidad y las seis mejoras de calidad de vida (apartados
-  propios, más abajo). Falta unirla a `main` y publicarla. Diseño en `docs/superpowers/specs/2027-01-01-calidad-de-vida-design.md`.
+  propios, más abajo). Unida a `main`; falta publicar la release. Diseño en `docs/superpowers/specs/2027-01-01-calidad-de-vida-design.md`.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   las grabaciones de la mazmorra simulada. **Falta probarla dentro de Albion.**
