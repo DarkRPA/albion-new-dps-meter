@@ -43,7 +43,18 @@ export class EncounterController{
      * @param isAgainstBoss Si la víctima es un boss
      */
     public registerHit(player:Player, amount:number, spell:Spell, timestamp:number, isAgainstBoss:boolean):void{
-        this.getVisibleCombatant(player).addHit(amount, spell, timestamp, isAgainstBoss);
+        this.getVisibleEncounter().registerHit(player, amount, spell, timestamp, isAgainstBoss);
+    }
+
+    /**
+     * Suma un golpe recibido en el boss activo o, si no hay ninguno, en la sesión
+     * @param player La víctima
+     * @param damage El daño recibido
+     * @param spell El hechizo que lo ha causado
+     * @param attackerName El nombre del causante, si se conoce
+     */
+    public registerDamageTaken(player:Player, damage:number, spell:Spell, attackerName:string|undefined):void{
+        this.getVisibleCombatant(player).addDamageTaken(damage, spell, attackerName);
     }
 
     /**
@@ -65,8 +76,14 @@ export class EncounterController{
      * @returns Lo que ha hecho en el boss activo o, si no hay ninguno, en la sesión
      */
     public getVisibleCombatant(player:Player):Combatant{
-        const visibleEncounter:Encounter = this.activeBoss ?? this.session;
-        return visibleEncounter.getCombatant(player);
+        return this.getVisibleEncounter().getCombatant(player);
+    }
+
+    /**
+     * @returns El boss activo o, si no hay ninguno, la sesión
+     */
+    public getVisibleEncounter():Encounter{
+        return this.activeBoss ?? this.session;
     }
 
     public getSessionDeaths(player:Player):Array<Muerte>{
@@ -158,7 +175,7 @@ export class EncounterController{
     private closeBoss(finishedBoss:BossEncounter, timestamp:number):void{
         this.activeBoss = undefined;
         this.changes.registerEncounterChange();
-        if(finishedBoss.getActiveCombatants().length == 0) return;
+        if(!finishedBoss.hasActivity()) return;
 
         finishedBoss.finish(timestamp);
         this.lastBossId = finishedBoss.id;
@@ -182,7 +199,7 @@ export class EncounterController{
     public getBossSummary():BossSummary{
         const summary:BossSummary = { count: this.finishedBosses.length, damage: 0 };
         for(const boss of this.finishedBosses){
-            for(const combatant of boss.getActiveCombatants()){
+            for(const combatant of boss.getParticipants()){
                 summary.damage += combatant.getTotalDamage();
             }
         }

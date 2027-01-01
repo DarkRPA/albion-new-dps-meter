@@ -163,6 +163,16 @@ export class PartyController{
     }
 
     /**
+     * Olvida lo último que ha cambiado la vida de cada jugador. Hace falta al poner a cero el reloj de la sesión
+     */
+    public clearRecentHealth():void{
+        this.localPlayer?.recentHealth.clear();
+        for(const member of this.membersInParty){
+            member.recentHealth.clear();
+        }
+    }
+
+    /**
      * Actualiza el usuario local
      * @param player El usuario local
      */

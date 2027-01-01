@@ -33,7 +33,7 @@ export class ChangeController{
      */
     public registerEncounterChange():void{
         this.areAllPlayersChanged = true;
-        this.registerSessionChange("damage", "history", "abilities", "deaths", "controls", "bossHistory");
+        this.registerSessionChange("damage", "taken", "history", "abilities", "deaths", "controls", "bossHistory");
     }
 
     /**

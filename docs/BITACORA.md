@@ -5,12 +5,11 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 ## Estado actual (2026-12-30)
 
 - Rama de trabajo: `registro-combate`, creada desde `arreglos-revision`, que a su vez sale de `main`. Sin push ni pull request.
-- **En curso: bosses automáticos, daño recibido y rediseño del registro de combate.** El diseño aprobado está en
-  `docs/superpowers/specs/2026-12-30-registro-combate-design.md`. Hechos: bloque 0 (grabaciones), bloque 1
-  (tramos en lugar de snapshots) y bloque 2 (bosses automáticos).
+- **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
+  diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
-  mensajes inyectados en el sniffer. **Falta probarla dentro de Albion.**
+  las grabaciones de la mazmorra simulada. **Falta probarla dentro de Albion.**
 
 ## Pendiente
 
@@ -18,6 +17,10 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 |---|---|
 | Prueba en el juego | Cambio de mapa con party, mists o dragón, modo Boss, reinicio, doble clic en pausa y tabla de habilidades en ambas métricas |
 | **Bosses automáticos en el juego** | Pelear con un boss conocido y comprobar que el nombre es correcto (`MOB_INDEX_OFFSET`, 16) y que termina como "Derrotado" al morir. Solo está probado con la mazmorra simulada |
+| **Repaso de muertes en el juego** | Comprobar que incluye el golpe mortal. Si Albion avisa de la muerte antes que del golpe, faltaría |
+| Sesiones guardadas | Guardar resúmenes en disco, compararlos y consultar a quien salió de la party. Sus datos ya se conservan en `Encounter` |
+| Dividir `renderer.js` | Un archivo por pantalla |
+| Plata y botín por hora | `ao-network-revitalized` ya da nombre a esos eventos |
 | M1, fama en avalonianas | Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
@@ -61,6 +64,12 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - Un boss detectado termina al morir, al cambiar de mapa o tras 60 s sin golpes. El que empieza el usuario con el botón solo
   lo termina él. Los `miniboss` no se detectan solos, para no llenar el historial.
 - **Albion no envía la vida restante en el golpe que mata**; no envía un 0. Lo resuelve `readRemainingHealth`.
+- El repaso de una muerte (`RecentHealthLog`) abarca 10 s y se muestra con lo más reciente primero. Los golpes absorbidos por
+  completo no aparecen.
+- "DPS promedio" divide entre el tiempo en que peleó ese jugador; "DPS de combate", entre el tiempo en que peleó alguien del
+  grupo. El segundo es el que sirve para comparar jugadores.
+- No se hará un overlay sobre el juego: no tenerlo es una de las condiciones que cita AlbionOnline-StatisticsAnalysis para
+  estar permitida.
 - La gráfica de un boss va por intervalos de 5 s, pues un boss suele ser un único pull.
 
 - Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`, en `EncounterController`).

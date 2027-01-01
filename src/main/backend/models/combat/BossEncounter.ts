@@ -73,8 +73,8 @@ export class BossEncounter extends Encounter{
 
     public createRecord():BossRecord{
         const players:Array<BossPlayer> = [];
-        for(const combatant of this.getActiveCombatants()){
-            players.push(summarizeCombatant(combatant));
+        for(const combatant of this.getParticipants()){
+            players.push(this.summarizeCombatant(combatant));
         }
 
         return {
@@ -91,16 +91,18 @@ export class BossEncounter extends Encounter{
         if(this.bossNames.size == 0) return "unknown";
         return this.isDefeated() ? "defeated" : "unfinished";
     }
-}
 
-function summarizeCombatant(combatant:Combatant):BossPlayer{
-    return {
-        name: combatant.name,
-        damage: combatant.getTotalDamage(),
-        bossDamage: combatant.getBossDamage(),
-        dps: combatant.getDps(),
-        healing: combatant.getTotalHealing(),
-        hps: combatant.getHps(),
-        deaths: combatant.deaths.length,
-    };
+    private summarizeCombatant(combatant:Combatant):BossPlayer{
+        return {
+            name: combatant.name,
+            damage: combatant.getTotalDamage(),
+            bossDamage: combatant.getBossDamage(),
+            dps: combatant.getDps(),
+            combatDps: this.getCombatDps(combatant),
+            healing: combatant.getTotalHealing(),
+            hps: combatant.getHps(),
+            damageTaken: combatant.getTotalDamageTaken(),
+            deaths: combatant.deaths.length,
+        };
+    }
 }

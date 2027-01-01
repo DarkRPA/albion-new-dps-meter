@@ -10,6 +10,7 @@ import type {
   PlayerDeaths,
   PlayerDpsHistory,
   PlayerSummary,
+  TakenAbility,
   Unsubscribe,
   UpdateStatus,
 } from "./combat.types";
@@ -93,6 +94,10 @@ export const mainApi = {
   /** Resumen global del jugador; no admite selección temporal. */
   getPlayerAbilities(name: string): Promise<PlayerAbilities | undefined> {
     return ipcRenderer.invoke("get-player-abilities", name);
+  },
+
+  getPlayerTakenAbilities(name: string): Promise<TakenAbility[] | undefined> {
+    return ipcRenderer.invoke("get-player-taken-abilities", name);
   },
 
   // Estado: al iniciar o cambiar controles, no al dibujar.

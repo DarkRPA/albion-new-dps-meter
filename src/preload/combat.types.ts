@@ -16,18 +16,37 @@ export interface PlayerSummary {
   damage: number;
   /** Curación con signo negativo. */
   healing: number;
+  /** Daño entre el tiempo en que peleó este jugador. */
   dps: number;
+  /** Daño entre el tiempo en que peleó alguien del grupo. Sirve para comparar jugadores. */
+  combatDps: number;
   hps: number;
+  damageTaken: number;
+  /** Sobre el tiempo en que peleó alguien del grupo. */
+  damageTakenPerSecond: number;
   /** Si el jugador se ha visto en el mapa actual del jugador local. */
   idFound: boolean;
   weaponImage: string;
 }
-/** Campos propios de Muerte que Electron serializa; no incluye métodos ni getters. */
+/** Un golpe o una curación que recibió un jugador antes de morir. */
+export interface DeathRecapEvent {
+  /** Cuánto antes de la muerte ocurrió. */
+  beforeDeathMs: number;
+  /** Ausente si no se conoce al causante. */
+  sourceName: string | undefined;
+  abilityName: string;
+  /** Negativo si es daño, positivo si es curación. */
+  amount: number;
+  /** Ausente si no se conoce. */
+  remainingHealth: number | undefined;
+}
 export interface PlayerDeath {
   /** Milisegundos del reloj de sesión de ProgramTime. */
   timestamp: number;
   causanteId: number;
   causanteNombre: string;
+  /** Lo ocurrido en los 10 s anteriores, de lo más antiguo a lo más reciente. */
+  recap: DeathRecapEvent[];
 }
 export type PlayerDeaths = PlayerDeath[];
 export interface PlayerAbility {
@@ -44,6 +63,15 @@ export interface PlayerAbility {
 }
 /** Resumen global indexado por el uniqueName de cada habilidad. */
 export type PlayerAbilities = Record<string, PlayerAbility>;
+/** Daño recibido de una habilidad y un causante. */
+export interface TakenAbility {
+  localization: string;
+  urlIcon: string | null;
+  /** Ausente si no se conoce al causante. */
+  attackerName: string | undefined;
+  ticks: number;
+  damage: number;
+}
 export interface PlayerDpsHistory {
   /** Cursor opaco controlado por main. */
   cursor: string;
@@ -59,8 +87,11 @@ export interface BossPlayer {
   /** Solo el daño al boss. */
   bossDamage: number;
   dps: number;
+  /** Daño entre el tiempo en que peleó alguien del grupo. */
+  combatDps: number;
   healing: number;
   hps: number;
+  damageTaken: number;
   deaths: number;
 }
 /** "unknown" si no se ha reconocido ningún boss, por ejemplo al usar el botón con otra criatura. */
@@ -87,6 +118,7 @@ export interface BossPlayerDetail {
   deaths: PlayerDeaths;
   history: PlayerDpsHistory;
   abilities: PlayerAbilities;
+  takenAbilities: TakenAbility[];
 }
 export interface UpdateStatus {
   currentVersion: string;
@@ -102,6 +134,7 @@ export type CombatDataArea =
   | "damage"
   | "deaths"
   | "abilities"
+  | "taken"
   | "history"
   | "bossHistory"
   | "controls";

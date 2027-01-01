@@ -83,7 +83,46 @@ function valueFor(area, name) {
   return data.read(key(area, name))
 }
 
+// Textos y valores de cada métrica. Main representa la curación con signo negativo.
+const metrics = {
+  damage: {
+    label: 'Daño',
+    rateLabel: 'DPS',
+    color: 'gold',
+    amountOf(stats) {
+      return stats?.damage
+    },
+    rateOf(stats) {
+      return stats?.dps
+    }
+  },
+  healing: {
+    label: 'Curación',
+    rateLabel: 'HPS',
+    color: 'green',
+    amountOf(stats) {
+      return healingMagnitude(stats?.healing)
+    },
+    rateOf(stats) {
+      return healingMagnitude(stats?.hps)
+    }
+  },
+  taken: {
+    label: 'Daño recibido',
+    rateLabel: 'Por segundo',
+    color: 'red',
+    amountOf(stats) {
+      return stats?.damageTaken
+    },
+    rateOf(stats) {
+      return stats?.damageTakenPerSecond
+    }
+  }
+}
+
 let metric = 'damage'
+// Muerte cuyo repaso está abierto. Incluye a quién pertenece, para cerrarlo al cambiar de jugador o de boss.
+let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let scheduled = false
 let noticeTimer
@@ -191,8 +230,8 @@ function rankedPlayers() {
   let total = 0
   for (const name of roster()) {
     const stats = valueFor('damage', name)
-    const amount = metric === 'healing' ? healingMagnitude(stats?.healing) : stats?.damage
-    const rate = metric === 'healing' ? healingMagnitude(stats?.hps) : stats?.dps
+    const amount = metrics[metric].amountOf(stats)
+    const rate = metrics[metric].rateOf(stats)
     players.push({ name, stats, amount: finite(amount) ? amount : null, rate })
     total += finite(amount) ? amount : 0
   }
@@ -226,7 +265,7 @@ function playerTable(ui) {
   for (const player of players) {
     rows += playerRow(player, ui)
   }
-  return `<div class="table-scroll"><table aria-label="Estadísticas del grupo"><thead><tr><th>JUGADOR / ARMA</th><th>${metric === 'damage' ? 'DAÑO' : 'CURACIÓN'}</th><th>APORTE</th><th>${metric === 'damage' ? 'DPS' : 'HPS'}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  return `<div class="table-scroll"><table aria-label="Estadísticas del grupo"><thead><tr><th>JUGADOR / ARMA</th><th>${metrics[metric].label.toUpperCase()}</th><th>APORTE</th><th>${metrics[metric].rateLabel.toUpperCase()}</th></tr></thead><tbody>${rows}</tbody></table></div>`
 }
 
 function playerRow({ name, stats, amount, rate, share }, ui) {
@@ -248,22 +287,37 @@ function inspector(ui) {
   if (!ui.player) return '<p class="skills-empty">Selecciona un jugador.</p>'
   const p = valueFor('damage', ui.player)
   const deaths = valueFor('deaths', ui.player)
-  return `<span class="eyebrow">Detalle del jugador</span>${png(p?.weaponImage, `Arma de ${ui.player}`, ui.player.slice(0, 2).toUpperCase())}<h2>${esc(ui.player)}</h2>${p?.weaponName ? `<p class="muted small">${esc(p.weaponName)}</p>` : ''}<div class="detail-stat"><span>Daño infligido</span><strong class="gold">${fmt(p?.damage)}</strong></div><div class="detail-stat"><span>Curación total</span><strong class="green">${fmt(healingMagnitude(p?.healing))}</strong></div><div class="detail-stat"><span>DPS promedio</span><strong>${exact(p?.dps)}</strong></div><div class="detail-stat death-count"><span>Muertes</span><strong class="red">${exact(deaths?.length)}</strong></div>${deaths ? `<p class="death-times">${deathTimes(deaths)}</p>` : '<p class="muted small">Datos de muertes no disponibles.</p>'}`
+  return `<span class="eyebrow">Detalle del jugador</span>${png(p?.weaponImage, `Arma de ${ui.player}`, ui.player.slice(0, 2).toUpperCase())}<h2>${esc(ui.player)}</h2>${p?.weaponName ? `<p class="muted small">${esc(p.weaponName)}</p>` : ''}<div class="detail-stat"><span>Daño infligido</span><strong class="gold">${fmt(p?.damage)}</strong></div><div class="detail-stat"><span>Curación total</span><strong class="green">${fmt(healingMagnitude(p?.healing))}</strong></div><div class="detail-stat"><span>Daño recibido</span><strong class="red">${fmt(p?.damageTaken)}</strong></div><div class="detail-stat" title="Daño entre el tiempo en que peleó este jugador"><span>DPS promedio</span><strong>${exact(p?.dps)}</strong></div><div class="detail-stat" title="Daño entre el tiempo en que peleó alguien del grupo. Sirve para comparar jugadores"><span>DPS de combate</span><strong>${exact(p?.combatDps)}</strong></div><div class="detail-stat death-count"><span>Muertes</span><strong class="red">${exact(deaths?.length)}</strong></div>${deaths ? `<p class="death-times">${deathTimes(deaths)}</p>` : '<p class="muted small">Datos de muertes no disponibles.</p>'}`
 }
 
 function deathTimes(deaths) {
   if (!deaths.length) return 'Sin muertes registradas'
   const times = []
-  for (const death of deaths) {
-    times.push(clock(death.timestamp))
+  for (let i = 0; i < deaths.length; i++) {
+    times.push(`<button data-death="${i}" title="Ver qué ocurrió">${clock(deaths[i].timestamp)}</button>`)
   }
   return times.join(' · ')
 }
 
 function abilityTable(result, resource) {
   if (!result) return emptyResource(resource, 'Datos de habilidades no disponibles.')
-  // Main devuelve un diccionario por uniqueName, no un array ni una clase Spell.
-  // La métrica elegida decide si se muestran los impactos de daño o los de curación.
+  const { label, color } = metrics[metric]
+  const abilities = metric === 'taken' ? takenAbilityRows(result) : usedAbilityRows(result)
+  if (!abilities.length)
+    return `<p class="skills-empty">Sin ${label.toLowerCase()} por habilidades.</p>`
+  abilities.sort(compareAbilitiesByAmount)
+
+  let rows = ''
+  for (const { name, attackerName, urlIcon, ticks, amount } of abilities) {
+    const attacker = attackerName ? `<small class="muted"> · ${esc(attackerName)}</small>` : ''
+    rows += `<tr><td>${png(urlIcon, name, name.slice(0, 1).toUpperCase(), 'skill-portrait')}</td><td>${esc(name)}${attacker}</td><td>${exact(ticks)}</td><td class="${color}">${exact(amount)}</td></tr>`
+  }
+  return `<div class="table-scroll"><table class="ability-table" aria-label="${label} por habilidad"><thead><tr><th><span class="sr-label">Icono</span></th><th>Habilidad</th><th>Impactos</th><th>${label} total</th></tr></thead><tbody>${rows}</tbody></table></div>`
+}
+
+// Main devuelve un diccionario por uniqueName, no un array ni una clase Spell.
+// La métrica elegida decide si se muestran los impactos de daño o los de curación.
+function usedAbilityRows(result) {
   const isHealing = metric === 'healing'
   const abilities = []
   for (const [uniqueName, ability] of Object.entries(result)) {
@@ -272,15 +326,15 @@ function abilityTable(result, resource) {
     if (!ticks) continue
     abilities.push({ name: ability.localization || uniqueName, urlIcon: ability.urlIcon, ticks, amount })
   }
-  if (!abilities.length)
-    return `<p class="skills-empty">Sin habilidades de ${isHealing ? 'curación' : 'daño'} registradas en esta sesión.</p>`
-  abilities.sort(compareAbilitiesByAmount)
+  return abilities
+}
 
-  let rows = ''
-  for (const { name, urlIcon, ticks, amount } of abilities) {
-    rows += `<tr><td>${png(urlIcon, name, name.slice(0, 1).toUpperCase(), 'skill-portrait')}</td><td>${esc(name)}</td><td>${exact(ticks)}</td><td class="${isHealing ? 'green' : 'gold'}">${exact(amount)}</td></tr>`
+function takenAbilityRows(result) {
+  const abilities = []
+  for (const { localization, attackerName, urlIcon, ticks, damage } of result) {
+    abilities.push({ name: localization, attackerName, urlIcon, ticks, amount: damage })
   }
-  return `<div class="table-scroll"><table class="ability-table" aria-label="${isHealing ? 'Curación' : 'Daño'} por habilidad"><thead><tr><th><span class="sr-label">Icono</span></th><th>Habilidad</th><th>Impactos</th><th>${isHealing ? 'Curación' : 'Daño'} total</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  return abilities
 }
 
 function compareAbilitiesByAmount(firstAbility, secondAbility) {
@@ -297,20 +351,22 @@ function breakdown(ui) {
   if (!ui.player) return ''
   const history = valueFor('history', ui.player)
   const deaths = valueFor('deaths', ui.player)
-  const skills = valueFor('abilities', ui.player)
+  const abilitiesResource = metric === 'taken' ? 'taken' : 'abilities'
+  const skills = valueFor(abilitiesResource, ui.player)
   const isBossActive = data.read('bossMode')
   return playerDetail({
     playerName: ui.player,
     scope: isBossActive ? 'Boss activo' : 'Sesión, sin contar los bosses',
     evolutionHtml: evolution(ui.player, key('history', ui.player), history, deaths),
-    abilitiesHtml: abilityTable(skills, key('abilities', ui.player))
+    deaths,
+    abilitiesHtml: abilityTable(skills, key(abilitiesResource, ui.player))
   })
 }
 
 // Gráfica y habilidades de un jugador, en la sesión o en un boss terminado.
-function playerDetail({ playerName, scope, evolutionHtml, abilitiesHtml }) {
-  const metricName = metric === 'healing' ? 'Curación' : 'Daño'
-  return `<div class="session-strip"><h3>Evolución · ${esc(playerName)}</h3><span>DPS promedio</span></div>${evolutionHtml}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(playerName)}</span><h3>${metricName} por habilidad <span class="muted small">· ${esc(scope)}</span></h3></div></div>${abilitiesHtml}<p class="skills-note">Impactos corresponde a los ticks de ${metricName.toLowerCase()} registrados por el back-end.</p></section>`
+function playerDetail({ playerName, scope, evolutionHtml, deaths, abilitiesHtml }) {
+  const metricName = metrics[metric].label
+  return `<div class="session-strip"><h3>Evolución · ${esc(playerName)}</h3><span>DPS promedio</span></div>${evolutionHtml}${deathRecap(playerName, deaths)}<section class="global-skills"><div class="heading"><div><span class="eyebrow">Detalle del jugador / ${esc(playerName)}</span><h3>${esc(metricName)} por habilidad <span class="muted small">· ${esc(scope)}</span></h3></div></div>${abilitiesHtml}<p class="skills-note">Impactos corresponde a los ticks de ${metricName.toLowerCase()} registrados por el back-end.</p></section>`
 }
 
 // Datos del jugador cuyo detalle está en pantalla: el de la sesión o el de un boss terminado.
@@ -581,15 +637,16 @@ function bossSummary(boss) {
   }
   const title = esc(bossTitle(boss))
   const finishTime = new Date(boss.finishedAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
-  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-boss="${boss.id}" aria-expanded="${isOpen}">${title}</button></h3><span class="muted small">${bossResultLabels[boss.result]}${finishTime} · Duración ${clock(boss.durationMs)}</span></div><div class="table-scroll"><table aria-label="Resumen de ${title}"><thead><tr><th>JUGADOR</th><th>DAÑO</th><th>AL BOSS</th><th>DPS</th><th>CURACIÓN</th><th>HPS</th><th>MUERTES</th></tr></thead><tbody>${rows}</tbody></table></div>${isOpen ? bossBreakdown(ui) : ''}</section>`
+  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-boss="${boss.id}" aria-expanded="${isOpen}">${title}</button></h3><span class="muted small">${bossResultLabels[boss.result]}${finishTime} · Duración ${clock(boss.durationMs)}</span></div><div class="table-scroll"><table class="boss-table" aria-label="Resumen de ${title}"><thead><tr><th>JUGADOR</th><th>DAÑO</th><th>AL BOSS</th><th>DPS</th><th title="Daño entre el tiempo en que peleó alguien del grupo">DPS COMB.</th><th>CURACIÓN</th><th>HPS</th><th>RECIBIDO</th><th>MUERTES</th></tr></thead><tbody>${rows}</tbody></table></div>${isOpen ? bossBreakdown(ui) : ''}</section>`
 }
 
-function bossPlayerRow({ name, damage, bossDamage, dps, healing, hps, deaths }, isOpen, selectedPlayer) {
+function bossPlayerRow(player, isOpen, selectedPlayer) {
+  const { name, damage, bossDamage, dps, combatDps, healing, hps, damageTaken, deaths } = player
   const isSelected = isOpen && name === selectedPlayer
   const nameHtml = isOpen
     ? `<button data-boss-player="${esc(name)}" aria-pressed="${isSelected}">${esc(name)}</button>`
     : `<span>${esc(name)}</span>`
-  return `<tr class="${isSelected ? 'selected' : ''}"><td><div class="player-name">${nameHtml}</div></td><td class="gold">${fmt(damage)}</td><td>${fmt(bossDamage)}</td><td>${fmt(dps)}/s</td><td class="green">${fmt(healingMagnitude(healing))}</td><td>${fmt(healingMagnitude(hps))}/s</td><td><span class="red">${exact(deaths)}</span></td></tr>`
+  return `<tr class="${isSelected ? 'selected' : ''}"><td><div class="player-name">${nameHtml}</div></td><td class="gold">${fmt(damage)}</td><td>${fmt(bossDamage)}</td><td>${fmt(dps)}/s</td><td>${fmt(combatDps)}/s</td><td class="green">${fmt(healingMagnitude(healing))}</td><td>${fmt(healingMagnitude(hps))}/s</td><td>${fmt(damageTaken)}</td><td><span class="red">${exact(deaths)}</span></td></tr>`
 }
 
 function bossBreakdown({ bossId, bossPlayer }) {
@@ -599,7 +656,8 @@ function bossBreakdown({ bossId, bossPlayer }) {
     playerName: bossPlayer,
     scope: 'Solo este boss',
     evolutionHtml: evolution(bossPlayer, resource, detail?.history, detail?.deaths),
-    abilitiesHtml: abilityTable(detail?.abilities, resource)
+    deaths: detail?.deaths,
+    abilitiesHtml: abilityTable(metric === 'taken' ? detail?.takenAbilities : detail?.abilities, resource)
   })}</div>`
 }
 
@@ -668,7 +726,7 @@ function updateMessage(updateStatus) {
 }
 
 async function copyData() {
-  const lines = [`Jugador | ${metric === 'damage' ? 'Daño | DPS' : 'Curación | HPS'} | Aporte`]
+  const lines = [`Jugador | ${metrics[metric].label} | ${metrics[metric].rateLabel} | Aporte`]
   for (const { name, amount, rate, share } of rankedPlayers()) {
     lines.push(`${name} | ${exact(amount)} | ${exact(rate)} | ${percent(share)}`)
   }
@@ -684,9 +742,46 @@ async function copyData() {
   }
 }
 
-function showDeath(position) {
-  const death = visibleDetail()?.deaths[position]
-  feedback(death ? `Muerte en ${clock(death.timestamp)}.${death.causanteNombre ? ` Causante: ${death.causanteNombre}.` : ''}` : 'Datos de muerte no disponibles.')
+// Identifica una muerte con el jugador y la pantalla a los que pertenece.
+function deathKey(position) {
+  const { section, bossId, player, bossPlayer } = data.getView()
+  return JSON.stringify(section === 'Bosses' ? ['boss', bossId, bossPlayer, position] : ['session', player, position])
+}
+
+// Pulsar la muerte abierta la cierra.
+function toggleDeath(position) {
+  const selectedKey = deathKey(position)
+  openDeath = openDeath === selectedKey ? null : selectedKey
+  render()
+  root.querySelector('main section:not([hidden]) .death-recap')?.scrollIntoView({ block: 'nearest' })
+}
+
+// Golpes y curaciones de los segundos anteriores a la muerte elegida.
+function deathRecap(playerName, deaths) {
+  for (let i = 0; i < (deaths?.length ?? 0); i++) {
+    if (deathKey(i) === openDeath) return deathRecapTable(playerName, deaths[i])
+  }
+  return ''
+}
+
+function deathRecapTable(playerName, { timestamp, causanteNombre, recap }) {
+  const cause = causanteNombre ? ` · ${esc(causanteNombre)}` : ''
+  let rows = ''
+  // Lo más reciente primero: el golpe mortal es lo que se busca y puede haber decenas de filas.
+  for (let i = recap.length - 1; i >= 0; i--) {
+    rows += deathRecapRow(recap[i])
+  }
+  const content = rows
+    ? `<div class="table-scroll"><table class="recap-table" aria-label="Últimos golpes y curaciones"><thead><tr><th>Antes</th><th>Causante</th><th>Habilidad</th><th>Cantidad</th><th>Vida</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : '<p class="skills-empty">No se registraron golpes en los 10 s anteriores.</p>'
+  return `<section class="death-recap"><div class="heading"><h3>${icon('skull')} Muerte de ${esc(playerName)} · ${clock(timestamp)}<span class="muted small">${cause}</span></h3></div>${content}</section>`
+}
+
+function deathRecapRow({ beforeDeathMs, sourceName, abilityName, amount, remainingHealth }) {
+  const isHealing = amount > 0
+  const seconds = (Math.round(beforeDeathMs / 100) / 10).toLocaleString('es-ES', { minimumFractionDigits: 1 })
+  const sign = isHealing ? '+' : '−'
+  return `<tr><td>${seconds === '0,0' ? '' : '−'}${seconds} s</td><td>${esc(sourceName ?? 'Desconocido')}</td><td>${esc(abilityName)}</td><td class="${isHealing ? 'green' : 'red'}">${sign}${exact(Math.abs(amount))}</td><td>${exact(remainingHealth)}</td></tr>`
 }
 
 root.addEventListener('click', handleClick)
@@ -725,7 +820,7 @@ async function handleClick(event) {
     return
   }
   if (button.hasAttribute('data-death')) {
-    showDeath(Number(button.dataset.death))
+    toggleDeath(Number(button.dataset.death))
     return
   }
   if (!data.getView().mapReady || data.getView().section !== 'Combate') return

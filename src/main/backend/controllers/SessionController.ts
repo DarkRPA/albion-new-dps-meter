@@ -1,3 +1,4 @@
+import type { DeathRecapEvent } from "../../../preload/combat.types";
 import { HealthChange } from "../models/combat/HealthChange";
 import { Muerte } from "../models/damage/Muerte";
 import { Spell } from "../models/damage/Spell";
@@ -186,6 +187,7 @@ export class SessionController{
         if(isDamage && causer != undefined && victimBoss != undefined) this.encounters.registerBossContact(victimBoss, timestamp);
         if(isDamage && victim != undefined) this.registerBossAttack(change.causerWorldId, timestamp);
         if(causer != undefined) this.registerPartyHit(causer, change, timestamp, victimBoss != undefined);
+        if(victim != undefined) this.registerReceivedChange(victim, change, timestamp);
 
         const isVictimDead:boolean = isDamage && change.remainingHealth != undefined && change.remainingHealth <= 0;
         if(victimBoss != undefined && isVictimDead) this.encounters.registerBossDefeat(victimBoss, timestamp);
@@ -200,6 +202,39 @@ export class SessionController{
         const spell:Spell = Spell.getSpellFromID(change.spellId);
         this.encounters.registerHit(causer, -change.amount, spell, timestamp, isAgainstBoss);
         this.changes.registerPlayerChange(causer.getName(), "damage", "history", "abilities");
+    }
+
+    /**
+     * Registra lo que recibe un miembro de la party. Tanto los golpes como las curaciones sirven para explicar su muerte
+     * @param victim Quien lo recibe
+     * @param change El golpe o la curación
+     * @param timestamp El momento de la sesión, en milisegundos
+     */
+    private registerReceivedChange(victim:Player, change:HealthChange, timestamp:number):void{
+        //Un escudo ha absorbido todo el golpe
+        if(change.amount == 0) return;
+
+        const spell:Spell = Spell.getSpellFromID(change.spellId);
+        const sourceName:string|undefined = this.findNameByWorldId(change.causerWorldId);
+        victim.recentHealth.addChange({
+            timestamp,
+            sourceName,
+            abilityName: spell.getName(),
+            amount: change.amount,
+            remainingHealth: change.remainingHealth,
+        });
+
+        if(change.amount > 0) return;
+        this.encounters.registerDamageTaken(victim, -change.amount, spell, sourceName);
+        this.changes.registerPlayerChange(victim.getName(), "damage", "taken");
+    }
+
+    /**
+     * @param worldId El ID del mundo de un jugador, sea o no de la party, o de una criatura
+     * @returns Su nombre o undefined si no se conoce
+     */
+    private findNameByWorldId(worldId:number):string|undefined{
+        return this.entities.getRawPlayerById(worldId)[0]?.getName() ?? this.entities.getMobById(worldId)?.getName();
     }
 
     /**
@@ -219,7 +254,9 @@ export class SessionController{
         const victim:Player|undefined = this.findPartyMemberByWorldId(victimWorldId);
         if(victim == undefined) return;
 
-        this.encounters.registerDeath(victim, new Muerte(attackerWorldId, attackerName));
+        const timestamp:number = this.programTime.elapsedTime();
+        const recap:Array<DeathRecapEvent> = victim.recentHealth.createRecap(timestamp);
+        this.encounters.registerDeath(victim, new Muerte(timestamp, attackerWorldId, attackerName, recap));
         this.changes.registerPlayerChange(victim.getName(), "deaths");
     }
 
@@ -281,6 +318,7 @@ export class SessionController{
         this.encounters.finishBoss(this.programTime.elapsedTime());
         this.encounters.restartSession();
         this.statistics.restart();
+        this.party.clearRecentHealth();
         this.programTime.resetTimings();
     }
 

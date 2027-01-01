@@ -109,6 +109,7 @@ export function createCombatDataController(
       list.push(perPlayer('deaths', 'getPlayerDeaths', ui.player))
       list.push(perPlayer('history', 'getPlayerDpsHistory', ui.player))
       list.push(perPlayer('abilities', 'getPlayerAbilities', ui.player))
+      list.push(perPlayer('taken', 'getPlayerTakenAbilities', ui.player))
     }
     return list
   }
@@ -243,7 +244,7 @@ export function createCombatDataController(
 
   function handleMapLoaded() {
     activateMap()
-    return invalidate({ areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'controls'] })
+    return invalidate({ areas: ['players', 'localPlayer', 'time', 'fame', 'creditFame', 'damage', 'history', 'deaths', 'abilities', 'taken', 'controls'] })
   }
 
   function handleMapNotice(notice) {

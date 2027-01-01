@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { BossRecord, PlayerDeath, PlayerSummary } from '../src/preload/combat.types'
+import type { BossRecord, DeathRecapEvent, PlayerDeath, PlayerSummary } from '../src/preload/combat.types'
 import { playRecording, readExpectedResult, type ExpectedResult } from './apoyo/reproductor'
 import { invokeChannel, startApplication } from './apoyo/sesion'
 
@@ -19,6 +19,7 @@ describe('Avaloniana simulada con muertes', function () {
       const summary = invokeChannel<PlayerSummary>('get-damage', player.name)
       expect(summary.damage, player.name).toBeCloseTo(player.damage, 0)
       expect(-summary.healing, player.name).toBeCloseTo(player.healing, 0)
+      expect(summary.damageTaken, player.name).toBeCloseTo(player.damageTaken, 0)
     }
   })
 
@@ -32,6 +33,13 @@ describe('Avaloniana simulada con muertes', function () {
       for (let i = 0; i < deaths.length; i++) {
         expect(deaths[i].timestamp).toBeCloseTo(player.deaths[i].timeMs, 0)
         expect(deaths[i].causanteNombre).toBe(player.deaths[i].attackerName)
+
+        const lastEvent: DeathRecapEvent = deaths[i].recap[deaths[i].recap.length - 1]
+        expect(lastEvent).toMatchObject({
+          beforeDeathMs: 0,
+          sourceName: player.deaths[i].attackerName,
+          remainingHealth: 0
+        })
       }
     }
   })
@@ -68,6 +76,8 @@ describe('Avaloniana simulada con un boss', function () {
       expect(inBoss.damage, player.name).toBeGreaterThan(0)
       expect(session.damage + inBoss.damage, player.name).toBeCloseTo(player.damage, 0)
       expect(-session.healing - inBoss.healing, player.name).toBeCloseTo(player.healing, 0)
+      const damageTaken: number = session.damageTaken + inBoss.damageTaken
+      expect(damageTaken, player.name).toBeCloseTo(player.damageTaken, 0)
     }
   })
 })

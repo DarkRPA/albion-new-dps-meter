@@ -1,4 +1,4 @@
-import type { PlayerAbilities, PlayerAbility, PlayerDpsHistory } from "../../../../preload/combat.types";
+import type { PlayerAbilities, PlayerAbility, PlayerDpsHistory, TakenAbility } from "../../../../preload/combat.types";
 import { Muerte } from "../damage/Muerte";
 import { Spell } from "../damage/Spell";
 import { DamageTimeline } from "./DamageTimeline";
@@ -14,9 +14,11 @@ export class Combatant{
     public readonly pulls:PullList = new PullList();
     public readonly deaths:Array<Muerte> = [];
     private readonly abilities:Map<string, PlayerAbility> = new Map();
+    private readonly takenAbilities:Map<string, TakenAbility> = new Map();
     private totalDamage:number = 0;
     private totalHealing:number = 0;
     private bossDamage:number = 0;
+    private totalDamageTaken:number = 0;
 
     /**
      * @param name El nombre del jugador
@@ -52,6 +54,26 @@ export class Combatant{
     }
 
     /**
+     * Suma un golpe recibido. No cuenta como actividad, así que no cambia su DPS
+     * @param damage El daño recibido
+     * @param spell El hechizo que lo ha causado
+     * @param attackerName El nombre del causante, si se conoce
+     */
+    public addDamageTaken(damage:number, spell:Spell, attackerName:string|undefined):void{
+        const ability:TakenAbility = this.getTakenAbility(spell, attackerName);
+        ability.damage += damage;
+        ability.ticks++;
+        this.totalDamageTaken += damage;
+    }
+
+    /**
+     * @returns true si ha hecho daño, ha curado o ha recibido daño
+     */
+    public hasParticipated():boolean{
+        return this.hasActed() || this.totalDamageTaken > 0;
+    }
+
+    /**
      * @returns true si ha hecho daño o ha curado
      */
     public hasActed():boolean{
@@ -67,6 +89,10 @@ export class Combatant{
      */
     public getBossDamage():number{
         return this.bossDamage;
+    }
+
+    public getTotalDamageTaken():number{
+        return this.totalDamageTaken;
     }
 
     public getTotalHealing():number{
@@ -112,6 +138,13 @@ export class Combatant{
         return Object.fromEntries(this.abilities);
     }
 
+    /**
+     * @returns El daño recibido de cada habilidad y causante, de mayor a menor
+     */
+    public getTakenAbilities():Array<TakenAbility>{
+        return [...this.takenAbilities.values()].sort(compareTakenAbilitiesByDamage);
+    }
+
     private divideByActiveTime(amount:number):number{
         if(!this.hasActed()) return 0;
         return amount / this.pulls.getActiveSeconds();
@@ -132,4 +165,24 @@ export class Combatant{
         this.abilities.set(spell.uniqueName, newAbility);
         return newAbility;
     }
+
+    private getTakenAbility(spell:Spell, attackerName:string|undefined):TakenAbility{
+        const key:string = JSON.stringify([spell.uniqueName, attackerName]);
+        const knownAbility:TakenAbility|undefined = this.takenAbilities.get(key);
+        if(knownAbility != undefined) return knownAbility;
+
+        const newAbility:TakenAbility = {
+            localization: spell.getName(),
+            urlIcon: spell.spellIcon,
+            attackerName,
+            ticks: 0,
+            damage: 0,
+        };
+        this.takenAbilities.set(key, newAbility);
+        return newAbility;
+    }
+}
+
+function compareTakenAbilitiesByDamage(firstAbility:TakenAbility, secondAbility:TakenAbility):number{
+    return secondAbility.damage - firstAbility.damage;
 }

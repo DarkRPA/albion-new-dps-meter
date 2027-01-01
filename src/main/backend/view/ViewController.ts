@@ -23,6 +23,7 @@ import {
   getPlayerDpsHistory,
   getPlayers,
   getPlayerSummary,
+  getPlayerTakenAbilities,
   getProgramTiming,
   isBossMode,
   isMapLoaded,
@@ -134,6 +135,7 @@ export class ViewController{
       ipcMain.handle("get-damage", getPlayerSummary);
       ipcMain.handle("get-player-deaths", getPlayerDeaths);
       ipcMain.handle("get-player-abilities", getPlayerAbilities);
+      ipcMain.handle("get-player-taken-abilities", getPlayerTakenAbilities);
       ipcMain.handle("get-player-dps-history", getPlayerDpsHistory);
 
       ipcMain.handle("is-paused", isPaused);

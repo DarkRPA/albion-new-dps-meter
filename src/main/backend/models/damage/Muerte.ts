@@ -1,25 +1,19 @@
-import { ProgramTime } from "../ProgramTime";
+import type { DeathRecapEvent } from "../../../../preload/combat.types";
 
+/**
+ * Clase Muerte, la caída de un miembro de la party
+ */
 export class Muerte{
-    private timestamp:number;
-    private causanteId:number;
-    private causanteNombre:string;
-
-    constructor(id:number, nombre:string){
-        this.timestamp = ProgramTime.getInstance().elapsedTime();
-        this.causanteId = id;
-        this.causanteNombre = nombre;
-    }
-
-    get momento():number{
-        return this.timestamp;
-    }
-
-    get causante():number{
-        return this.causanteId;
-    }
-
-    get nombre():string{
-        return this.causanteNombre;
-    }
+    /**
+     * @param momento El momento de la sesión, en milisegundos
+     * @param causante El ID del mundo del causante
+     * @param nombre El nombre del causante
+     * @param repaso Los golpes y las curaciones anteriores a la muerte
+     */
+    public constructor(
+        public readonly momento:number,
+        public readonly causante:number,
+        public readonly nombre:string,
+        public readonly repaso:Array<DeathRecapEvent>,
+    ){}
 }

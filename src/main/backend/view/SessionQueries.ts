@@ -1,7 +1,8 @@
-import type { BossPlayerDetail, BossRecord, BossSummary, PlayerAbilities, PlayerDeath, PlayerDpsHistory, PlayerSummary } from "../../../preload/combat.types";
+import type { BossPlayerDetail, BossRecord, BossSummary, PlayerAbilities, PlayerDeath, PlayerDpsHistory, PlayerSummary, TakenAbility } from "../../../preload/combat.types";
 import type { IpcMainInvokeEvent } from "electron";
 import { BossEncounter } from "../models/combat/BossEncounter";
 import { Combatant } from "../models/combat/Combatant";
+import { Encounter } from "../models/combat/Encounter";
 import { Muerte } from "../models/damage/Muerte";
 import { Player } from "../models/entities/Player";
 import { DEFAULT_ITEM_RENDER_NOT_FOUND_ICON } from "../models/inventory/Item";
@@ -71,6 +72,7 @@ export function getBossPlayerDetail(_event:IpcMainInvokeEvent, bossId:number, pl
     deaths: describeDeaths(combatant.deaths, boss.startedAt),
     history: describeDpsHistory(combatant.getDpsByInterval(), boss.startedAt),
     abilities: combatant.getAbilities(),
+    takenAbilities: combatant.getTakenAbilities(),
   };
 }
 
@@ -108,12 +110,16 @@ export function getPlayerSummary(_event:IpcMainInvokeEvent, name:string):PlayerS
   const player:Player|undefined = findPlayer(name);
   if(player == undefined) return undefined;
 
-  const combatant:Combatant = SESSION.encounters.getVisibleCombatant(player);
+  const encounter:Encounter = SESSION.encounters.getVisibleEncounter();
+  const combatant:Combatant = encounter.getCombatant(player);
   return {
     damage: combatant.getTotalDamage(),
     healing: combatant.getTotalHealing(),
     hps: combatant.getHps(),
     dps: combatant.getDps(),
+    combatDps: encounter.getCombatDps(combatant),
+    damageTaken: combatant.getTotalDamageTaken(),
+    damageTakenPerSecond: encounter.getDamageTakenPerSecond(combatant),
     idFound: SESSION.party.isInLocalPlayerMap(player),
     weaponImage: player.inventory.getEquipment().mainWeapon?.getRenderUrl() ?? DEFAULT_ITEM_RENDER_NOT_FOUND_ICON,
   };
@@ -137,7 +143,12 @@ export function getPlayerDeaths(_event:IpcMainInvokeEvent, name:string):Array<Pl
 function describeDeaths(deaths:Array<Muerte>, startedAt:number):Array<PlayerDeath>{
   const descriptions:Array<PlayerDeath> = [];
   for(const death of deaths){
-    descriptions.push({ timestamp: death.momento - startedAt, causanteId: death.causante, causanteNombre: death.nombre });
+    descriptions.push({
+      timestamp: death.momento - startedAt,
+      causanteId: death.causante,
+      causanteNombre: death.nombre,
+      recap: death.repaso,
+    });
   }
   return descriptions;
 }
@@ -179,4 +190,15 @@ export function getPlayerAbilities(_event:IpcMainInvokeEvent, name:string):Playe
   const player:Player|undefined = findPlayer(name);
   if(player == undefined) return undefined;
   return SESSION.encounters.getVisibleCombatant(player).getAbilities();
+}
+
+/**
+ * @param _event El evento de Electron
+ * @param name El nombre del jugador
+ * @returns El daño recibido por habilidad y causante o undefined si el jugador no está en la party
+ */
+export function getPlayerTakenAbilities(_event:IpcMainInvokeEvent, name:string):Array<TakenAbility>|undefined{
+  const player:Player|undefined = findPlayer(name);
+  if(player == undefined) return undefined;
+  return SESSION.encounters.getVisibleCombatant(player).getTakenAbilities();
 }

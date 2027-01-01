@@ -1138,10 +1138,18 @@ body {
 #albion-nexus #settings-view, #albion-nexus #bosses-view { height: 100%; overflow-y: auto; padding: 23px; }
 #albion-nexus .boss-record { margin-bottom: 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 #albion-nexus .boss-record .heading { margin-bottom: 6px; }
+#albion-nexus .boss-table td, #albion-nexus .boss-table th { padding-left: 6px; padding-right: 6px; }
 #albion-nexus .boss-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 #albion-nexus .boss-title::before { content: '▸'; display: inline-block; width: 16px; color: var(--gold); }
 #albion-nexus .boss-title[aria-expanded="true"]::before { content: '▾'; }
 #albion-nexus .boss-tools { display: flex; align-items: center; gap: 12px; }
+#albion-nexus .death-recap { margin-top: 18px; padding: 14px 16px; border: 1px solid #81423c; border-radius: 10px; }
+#albion-nexus .death-recap .heading { margin-bottom: 4px; }
+#albion-nexus .death-times button { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+#albion-nexus .recap-table { font-size: 12px; border-spacing: 0 2px; }
+#albion-nexus .recap-table td { padding-top: 5px; padding-bottom: 5px; }
+#albion-nexus .recap-table td, #albion-nexus .recap-table th { text-align: left; }
+#albion-nexus .recap-table td:nth-last-child(-n+2), #albion-nexus .recap-table th:nth-last-child(-n+2) { text-align: right; }
 #albion-nexus .boss-aside { margin-top: 10px; color: var(--muted); }
 #albion-nexus .update-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 0; }
 @container (max-width:800px) {

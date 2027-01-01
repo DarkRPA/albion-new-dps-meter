@@ -1,3 +1,4 @@
+import { RecentHealthLog } from '../combat/RecentHealthLog.js';
 import { RawPlayer } from './RawPlayer.js';
 
 /**
@@ -6,4 +7,5 @@ import { RawPlayer } from './RawPlayer.js';
  */
 export class Player extends RawPlayer{
   isLocalPlayer: boolean = false;
+  readonly recentHealth: RecentHealthLog = new RecentHealthLog();
 }

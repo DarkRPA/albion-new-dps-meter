@@ -72,6 +72,13 @@ export class Spell{
         return this._spellLocalization;
     }
 
+    /**
+     * @returns El nombre en el idioma seleccionado o, si no está traducido, su nombre único
+     */
+    public getName():string{
+        return this._spellLocalization.getTranslation() ?? this._uniqueName;
+    }
+
     public get uniqueName():string{
         return this._uniqueName;
     }
