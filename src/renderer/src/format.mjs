@@ -33,6 +33,13 @@ function twoDigits(number) {
   return String(number).padStart(2, '0')
 }
 
+// El tiempo llega en milisegundos; con él se calcula la tasa sin pedir otro valor a main.
+export function famePerHour(fame, elapsedMs) {
+  return finite(fame) && finite(elapsedMs) && elapsedMs > 0
+    ? (fame * 3_600_000) / elapsedMs
+    : null
+}
+
 export function esc(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')

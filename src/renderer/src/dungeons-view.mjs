@@ -75,7 +75,7 @@ function dungeonFacts(dungeon) {
 }
 
 // Sin este aviso, el total parecería completo.
-function unvaluedNote({ unvaluedItems }) {
+export function unvaluedNote({ unvaluedItems }) {
   if (!unvaluedItems) return ''
   return ` (${unvaluedItems} ${unvaluedItems === 1 ? 'objeto' : 'objetos'} sin valor conocido)`
 }
@@ -89,7 +89,7 @@ function rarityLine(chestsByRarity) {
   return html ? `<div class="record-facts">${html}</div>` : ''
 }
 
-function chestCount(rarity, count) {
+export function chestCount(rarity, count) {
   return `${count} ${count === 1 ? rarityLabels[rarity] : rarityPlurals[rarity]}`
 }
 
@@ -97,7 +97,7 @@ function dungeonDetail(detail) {
   return `<div class="record-tools"><button class="tool" data-action="export-dungeon">Exportar a JSON</button><button class="tool" data-action="copy-dungeon">Copiar para Discord</button></div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
 }
 
-function totalOf(players, field) {
+export function totalOf(players, field) {
   let total = 0
   for (const player of players) {
     total += player[field]
@@ -193,38 +193,4 @@ export function itemLabel({ name, tier, quality }) {
   if (tier) details.push(tier)
   if (quality > 1) details.push(qualityLabels[quality])
   return details.length ? `${name} (${details.join(', ')})` : name
-}
-
-// Resumen para pegar en Discord, que da formato al texto entre asteriscos.
-export function discordSummary(detail) {
-  const { durationMs, fame, crediFame, floors, chests, players, events, value } = detail
-  let openedChests = 0
-  const counts = { common: 0, uncommon: 0, rare: 0, legendary: 0, unknown: 0 }
-  for (const chest of chests) {
-    counts[chest.rarity]++
-    if (chest.isOpened) openedChests++
-  }
-  const rarities = []
-  for (const [rarity, count] of Object.entries(counts)) {
-    if (count) rarities.push(chestCount(rarity, count))
-  }
-
-  const lines = [
-    `**${zoneTitle(detail)}** · ${zoneDate(detail)}`,
-    `Tiempo: ${clock(durationMs)}${floors > 1 ? ` · ${floors} pisos` : ''}`,
-    `Fama: ${fmt(fame)} · Credifama: ${fmt(crediFame)}`,
-    `Cofres: ${openedChests} de ${chests.length} abiertos${rarities.length ? ` (${rarities.join(', ')})` : ''}`,
-    `Valor aproximado: ${fmt(value.silver)}${unvaluedNote(value)}`
-  ]
-  const defeatedBosses = []
-  for (const { type, name } of events) {
-    if (type === 'bossDefeated') defeatedBosses.push(name ?? 'Boss desconocido')
-  }
-  if (defeatedBosses.length) lines.push(`Bosses: ${defeatedBosses.join(', ')}`)
-  if (players.length) lines.push('', `**DPS de la party** · ${fmt(totalOf(players, 'combatDps'))}/s entre todos`)
-  for (const { name, damage, combatDps, deaths } of players) {
-    const deathText = deaths ? ` · ${deaths} ${deaths === 1 ? 'muerte' : 'muertes'}` : ''
-    lines.push(`${name}: ${fmt(combatDps)}/s · ${fmt(damage)} de daño${deathText}`)
-  }
-  return lines.join('\n')
 }

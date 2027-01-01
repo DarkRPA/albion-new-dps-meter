@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LootCheck, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
-import { discordSummary } from '../src/renderer/src/dungeons-view.mjs'
+import { dungeonDiscordSummary } from '../src/renderer/src/discord-summary.mjs'
 import { checkVerdict } from '../src/renderer/src/loot-view.mjs'
 import { type ExpectedResult, playRecording, readExpectedResult } from './apoyo/reproductor'
 import { invokeChannel, startApplication } from './apoyo/sesion'
@@ -70,7 +70,7 @@ describe('Mazmorra simulada completa, con cofres y comprobación', function () {
   })
 
   it('crea un resumen para Discord con lo esencial', function () {
-    const text: string = discordSummary(detail)
+    const text: string = dungeonDiscordSummary(detail)
     expect(text).toContain('**Mazmorra avaloniana**')
     expect(text).toContain('Cofres: 5 de 6 abiertos (3 comunes, 1 poco común, 1 raro, 1 legendario)')
     expect(text).toContain('**DPS de la party** · ')

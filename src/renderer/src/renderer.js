@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
 import { createCombatDataController } from './data-controller.mjs'
-import { discordSummary, dungeonsHtml } from './dungeons-view.mjs'
-import { clock, esc, exact, finite, fmt, percent, png } from './format.mjs'
+import { bossDiscordSummary, dungeonDiscordSummary, sessionDiscordSummary } from './discord-summary.mjs'
+import { dungeonsHtml } from './dungeons-view.mjs'
+import { clock, esc, exact, famePerHour, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
 import { checkVerdict, lootHtml } from './loot-view.mjs'
 
@@ -16,14 +17,6 @@ const data = createCombatDataController(api || {}, {
 
 function node(id) {
   return document.getElementById(id)
-}
-
-// El tiempo de sesión llega en milisegundos; normalizarlo a una hora permite
-// calcular la tasa sin pedir un valor adicional al back-end.
-function famePerHour(fame, elapsedMs) {
-  return finite(fame) && finite(elapsedMs) && elapsedMs > 0
-    ? (fame * 3_600_000) / elapsedMs
-    : null
 }
 
 // get-players devuelve string[]; get-localplayer devuelve string | undefined.
@@ -734,7 +727,7 @@ function bossPlayerRow(player, isOpen, selectedPlayer) {
 function bossBreakdown({ bossId, bossPlayer }) {
   const resource = data.bossDetailKey(bossId, bossPlayer)
   const detail = data.read(resource)
-  return `<div class="player-breakdown">${playerDetail({
+  return `<div class="record-tools"><button class="tool" data-action="copy-boss">Copiar para Discord</button></div><div class="player-breakdown">${playerDetail({
     playerName: bossPlayer,
     scope: 'Solo este boss',
     evolutionHtml: evolution(bossPlayer, resource, detail?.history, detail?.deaths),
@@ -777,7 +770,7 @@ async function exportDungeon() {
 
 async function copyDungeon() {
   const detail = data.read(data.zoneDetailKey(data.getView().dungeonId))
-  if (detail) await copyText(discordSummary(detail))
+  if (detail) await copyText(dungeonDiscordSummary(detail))
 }
 
 async function openReleasePage() {
@@ -827,11 +820,20 @@ function updateMessage(updateStatus) {
 }
 
 async function copyData() {
-  const lines = [`Jugador | ${metrics[metric].label} | ${metrics[metric].rateLabel} | Aporte`]
-  for (const { name, amount, rate, share } of rankedPlayers()) {
-    lines.push(`${name} | ${exact(amount)} | ${exact(rate)} | ${percent(share)}`)
-  }
-  await copyText(lines.join('\n'))
+  const title = data.read('bossMode') ? `Boss: ${data.read('bossName') ?? 'sin identificar'} (sesión en curso)` : 'Sesión'
+  await copyText(sessionDiscordSummary({
+    title,
+    elapsedMs: data.read('time'),
+    fame: data.read('fame'),
+    crediFame: data.read('creditFame'),
+    metric: metrics[metric],
+    players: rankedPlayers()
+  }))
+}
+
+async function copyBoss() {
+  const boss = findBoss(data.getView().bossId)
+  if (boss) await copyText(bossDiscordSummary(boss))
 }
 
 // Si el portapapeles no está disponible, muestra el texto para copiarlo a mano.
@@ -929,6 +931,10 @@ async function handleClick(event) {
   }
   if (button.dataset.action === 'copy-dungeon') {
     await copyDungeon()
+    return
+  }
+  if (button.dataset.action === 'copy-boss') {
+    await copyBoss()
     return
   }
   if (button.dataset.action === 'close-copy') {
