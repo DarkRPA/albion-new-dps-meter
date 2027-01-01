@@ -157,6 +157,30 @@ export class ZoneController{
         return undefined;
     }
 
+    /**
+     * Elimina un registro, también del disco. El de la zona actual no se puede eliminar, pues sigue cambiando
+     * @param recordId El identificador del registro
+     * @returns true si se ha eliminado
+     * @throws Error si no se puede borrar su archivo
+     */
+    public removeRecord(recordId:string):boolean{
+        if(this.currentVisit?.id == recordId || this.findRecord(recordId) == undefined) return false;
+        this.storage.remove(recordId);
+
+        const remainingVisits:Array<ZoneVisit> = [];
+        for(const visit of this.visits){
+            if(visit.id != recordId) remainingVisits.push(visit);
+        }
+        const remainingRecords:Array<ZoneRecord> = [];
+        for(const record of this.storedRecords){
+            if(record.id != recordId) remainingRecords.push(record);
+        }
+        this.visits = remainingVisits;
+        this.storedRecords = remainingRecords;
+        this.changes.registerSessionChange("dungeons", "loot");
+        return true;
+    }
+
     /** Olvida todas las visitas y vuelve a leer las guardadas, igual que al abrir la aplicación */
     public reload():void{
         this.currentVisit = undefined;

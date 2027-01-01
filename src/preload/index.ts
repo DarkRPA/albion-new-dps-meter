@@ -155,6 +155,10 @@ export const mainApi = {
   markLootAsChecked(recordIds: string[]): Promise<void> {
     return ipcRenderer.invoke("mark-loot-as-checked", recordIds);
   },
+  /** Devuelve false si no existe o es la mazmorra en curso. */
+  removeDungeon(recordId: string): Promise<boolean> {
+    return ipcRenderer.invoke("remove-dungeon", recordId);
+  },
   /** Devuelve false si el usuario cancela. */
   exportDungeon(recordId: string): Promise<boolean> {
     return ipcRenderer.invoke("export-dungeon", recordId);

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ZoneRecord } from "../../../preload/dungeon.types";
 
@@ -19,7 +19,7 @@ export class RecordStorage{
      * @param record El registro
      */
     public save(record:ZoneRecord):void{
-        const filePath:string = path.join(this.folder, record.id + RECORD_EXTENSION);
+        const filePath:string = this.getFilePath(record.id);
         try{
             mkdirSync(this.folder, { recursive: true });
             //Se escribe aparte para no dejar el archivo a medias si la aplicación se cierra en ese momento
@@ -28,6 +28,19 @@ export class RecordStorage{
         }catch(error){
             console.error("No se pudo guardar el registro de la zona:", error);
         }
+    }
+
+    /**
+     * Elimina un registro. No hace nada si no está guardado
+     * @param recordId El identificador del registro
+     * @throws Error si no se puede borrar el archivo
+     */
+    public remove(recordId:string):void{
+        rmSync(this.getFilePath(recordId), { force: true });
+    }
+
+    private getFilePath(recordId:string):string{
+        return path.join(this.folder, recordId + RECORD_EXTENSION);
     }
 
     /**

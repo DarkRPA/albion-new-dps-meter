@@ -1224,3 +1224,6 @@ body {
 
 #albion-nexus .tool.danger { border-color: var(--red); color: var(--red); background: #321c1c; }
 #albion-nexus .capture-status.red { color: var(--red); }
+#albion-nexus .list-filter { padding: 8px 28px 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #1c201b; color: var(--ink); }
+#albion-nexus .list-filter[hidden] { display: none; }
+#albion-nexus .list-totals { margin: 0 0 16px; }

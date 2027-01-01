@@ -239,6 +239,7 @@ export class ViewController{
       ipcMain.handle("get-zone-detail", getZoneDetail);
       ipcMain.handle("get-loot-check", getLootCheck);
       ipcMain.handle("mark-loot-as-checked", markLootAsChecked);
+      ipcMain.handle("remove-dungeon", removeDungeon);
       ipcMain.handle("export-dungeon", this.exportDungeon.bind(this));
 
       ipcMain.handle("get-config", getConfig);
@@ -286,6 +287,13 @@ function undoReset():boolean{
 
 function markLootAsChecked(_event:IpcMainInvokeEvent, recordIds:Array<string>):void{
   SESSION.loot.acceptLoot(recordIds);
+}
+
+/**
+ * @returns true si se ha eliminado, false si no existe o es la mazmorra en curso
+ */
+function removeDungeon(_event:IpcMainInvokeEvent, recordId:string):boolean{
+  return SESSION.zones.removeRecord(recordId);
 }
 
 function changeBossMode(_event:IpcMainEvent, isActive:boolean):void{

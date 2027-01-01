@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bossDiscordSummary, sessionDiscordSummary } from '../src/renderer/src/discord-summary.mjs'
+import { dungeonsHtml, dungeonTypes, filterDungeons } from '../src/renderer/src/dungeons-view.mjs'
 import { confirmButton } from '../src/renderer/src/format.mjs'
 import { lootHtml } from '../src/renderer/src/loot-view.mjs'
 
@@ -58,5 +59,35 @@ describe('Resúmenes para Discord', function () {
       'Local: 50/s · 1 k de daño · 1 muerte',
       'Aliado: 50/s · 1 k de daño'
     ])
+  })
+})
+
+describe('Lista de mazmorras', function () {
+  const base = {
+    durationMs: 1800000,
+    fame: 1000,
+    crediFame: 0,
+    startedAt: 0,
+    floors: 1,
+    chestsByRarity: {},
+    value: { silver: 500, unvaluedItems: 0 }
+  }
+  const dungeons = [
+    { ...base, id: 'a', kind: 'randomDungeon', mode: 'solo' },
+    { ...base, id: 'b', kind: 'staticDungeon', mode: 'unknown', zoneName: 'Cueva' },
+    { ...base, id: 'c', kind: 'randomDungeon', mode: 'solo' }
+  ]
+
+  it('se filtra por tipo, sin distinguir el nombre de la zona', function () {
+    expect(dungeonTypes(dungeons)).toEqual(['Mazmorra en solitario', 'Mazmorra estática'])
+    expect(filterDungeons(dungeons, 'Mazmorra estática')).toEqual([dungeons[1]])
+    expect(filterDungeons(dungeons, '')).toHaveLength(3)
+  })
+
+  it('muestra la fama por hora y los totales de lo filtrado', function () {
+    const html: string = dungeonsHtml(filterDungeons(dungeons, 'Mazmorra en solitario'), null, undefined, '', false)
+    expect(html).toContain('<span>Mazmorras<b>2</b></span>')
+    expect(html).toContain('01:00:00')
+    expect(html).toContain('<span>Fama/h<b class="red">2 k</b></span>')
   })
 })

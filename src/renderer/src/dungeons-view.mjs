@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
 // Pantalla Mazmorras y textos de las zonas que comparte con Botín. Solo presenta lo que calcula main.
-import { clock, esc, exact, fmt, percent, png } from './format.mjs'
+import { clock, confirmButton, esc, exact, famePerHour, fmt, percent, png } from './format.mjs'
 
 export const rarityLabels = {
   common: 'común',
@@ -35,9 +35,36 @@ const modeLabels = {
 }
 const qualityLabels = { 1: 'Normal', 2: 'Bueno', 3: 'Notable', 4: 'Excelente', 5: 'Obra maestra' }
 
+function dungeonType({ kind, mode }) {
+  return kind === 'randomDungeon' ? modeLabels[mode] : kindLabels[kind]
+}
+
+// Tipos que aparecen en la lista, por orden alfabético.
+export function dungeonTypes(dungeons) {
+  const types = new Set()
+  for (const dungeon of dungeons) types.add(dungeonType(dungeon))
+  return [...types].sort()
+}
+
+// Un tipo vacío no filtra nada.
+export function filterDungeons(dungeons, type) {
+  if (!type) return dungeons
+  const filteredDungeons = []
+  for (const dungeon of dungeons) {
+    if (dungeonType(dungeon) === type) filteredDungeons.push(dungeon)
+  }
+  return filteredDungeons
+}
+
+export function dungeonFilterOptions(types) {
+  let options = '<option value="">Todos los tipos</option>'
+  for (const type of types) options += `<option value="${esc(type)}">${esc(type)}</option>`
+  return options
+}
+
 export function zoneTitle({ kind, mode, zoneName }) {
   if (kind === 'openWorld' && zoneName) return zoneName
-  const label = kind === 'randomDungeon' ? modeLabels[mode] : kindLabels[kind]
+  const label = dungeonType({ kind, mode })
   return zoneName ? `${label} · ${zoneName}` : label
 }
 
@@ -54,12 +81,28 @@ export function zoneDate({ startedAt }) {
 }
 
 // detailPlaceholder se muestra mientras no haya detalle: cargando o con un error.
-export function dungeonsHtml(dungeons, openId, detail, detailPlaceholder) {
-  let html = ''
+// isConfirming indica que se espera el segundo clic para eliminar la mazmorra abierta.
+export function dungeonsHtml(dungeons, openId, detail, detailPlaceholder, isConfirming) {
+  let html = dungeonTotals(dungeons)
   for (const dungeon of dungeons) {
-    html += dungeonRecord(dungeon, dungeon.id === openId, detail ? dungeonDetail(detail) : detailPlaceholder)
+    html += dungeonRecord(dungeon, dungeon.id === openId, detail ? dungeonDetail(detail, isConfirming) : detailPlaceholder)
   }
   return html
+}
+
+function dungeonTotals(dungeons) {
+  const totals = { durationMs: 0, fame: 0, silver: 0, unvaluedItems: 0 }
+  for (const { durationMs, fame, value } of dungeons) {
+    totals.durationMs += durationMs
+    totals.fame += fame
+    totals.silver += value.silver
+    totals.unvaluedItems += value.unvaluedItems
+  }
+  return `<div class="record-facts list-totals"><span>Mazmorras<b>${exact(dungeons.length)}</b></span><span>Tiempo<b>${clock(totals.durationMs)}</b></span>${fameFacts(totals)}<span>Valor aprox.<b class="gold">${fmt(totals.silver)}</b>${unvaluedNote(totals)}</span></div>`
+}
+
+function fameFacts({ fame, durationMs }) {
+  return `<span>Fama<b class="red">${fmt(fame)}</b></span><span>Fama/h<b class="red">${fmt(famePerHour(fame, durationMs))}</b></span>`
 }
 
 function dungeonRecord(dungeon, isOpen, detailHtml) {
@@ -69,9 +112,9 @@ function dungeonRecord(dungeon, isOpen, detailHtml) {
 }
 
 function dungeonFacts(dungeon) {
-  const { durationMs, fame, crediFame, totalChests, openedChests, value } = dungeon
+  const { durationMs, crediFame, totalChests, openedChests, value } = dungeon
   const chests = totalChests ? `${openedChests} de ${totalChests} abiertos` : 'ninguno'
-  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span><span>Fama<b class="red">${fmt(fame)}</b></span><span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b>${unvaluedNote(value)}</span></div>${rarityLine(dungeon.chestsByRarity)}`
+  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span>${fameFacts(dungeon)}<span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b>${unvaluedNote(value)}</span></div>${rarityLine(dungeon.chestsByRarity)}`
 }
 
 // Sin este aviso, el total parecería completo.
@@ -93,8 +136,12 @@ export function chestCount(rarity, count) {
   return `${count} ${count === 1 ? rarityLabels[rarity] : rarityPlurals[rarity]}`
 }
 
-function dungeonDetail(detail) {
-  return `<div class="record-tools"><button class="tool" data-action="export-dungeon">Exportar a JSON</button><button class="tool" data-action="copy-dungeon">Copiar para Discord</button></div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
+function dungeonDetail(detail, isConfirming) {
+  // La mazmorra en curso sigue cambiando, así que no se puede eliminar.
+  const removeButton = detail.isActive
+    ? ''
+    : confirmButton('remove-dungeon', 'Eliminar', 'Pulsa otra vez para eliminar', isConfirming)
+  return `<div class="record-tools"><button class="tool" data-action="export-dungeon">Exportar a JSON</button><button class="tool" data-action="copy-dungeon">Copiar para Discord</button>${removeButton}</div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
 }
 
 export function totalOf(players, field) {

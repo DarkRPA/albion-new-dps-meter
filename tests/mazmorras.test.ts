@@ -11,6 +11,7 @@ import {
   dealDamage,
   emitEvent,
   FIRST_DUNGEON,
+  FIRST_MAP,
   hit,
   invokeChannel,
   joinMap,
@@ -236,6 +237,27 @@ describe('Registros en disco', function () {
     expect(getDungeons()).toHaveLength(1)
     expect(getDungeons()[0]).toMatchObject({ fame: 100, isActive: false })
     expect(readdirSync(folder)).toHaveLength(1)
+  })
+
+  it('elimina un registro y su archivo, salvo el de la mazmorra en curso', function () {
+    joinMap(FIRST_DUNGEON)
+    const dungeonId: string = getDungeons()[0].id
+    expect(invokeChannel('remove-dungeon', dungeonId)).toBe(false)
+    expect(getDungeons()).toHaveLength(1)
+
+    joinMap(FIRST_MAP)
+    expect(invokeChannel('remove-dungeon', dungeonId)).toBe(true)
+    expect(getDungeons()).toEqual([])
+    expect(readdirSync(folder)).toEqual([])
+    expect(invokeChannel('remove-dungeon', dungeonId)).toBe(false)
+  })
+
+  it('elimina también los registros de sesiones anteriores', function () {
+    joinMap(FIRST_DUNGEON)
+    SESSION.zones.reload()
+    expect(invokeChannel('remove-dungeon', getDungeons()[0].id)).toBe(true)
+    SESSION.zones.reload()
+    expect(getDungeons()).toEqual([])
   })
 
   it('omite los archivos dañados', function () {

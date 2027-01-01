@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
 import { createCombatDataController } from './data-controller.mjs'
 import { bossDiscordSummary, dungeonDiscordSummary, sessionDiscordSummary } from './discord-summary.mjs'
-import { dungeonsHtml } from './dungeons-view.mjs'
+import { dungeonFilterOptions, dungeonsHtml, dungeonTypes, filterDungeons } from './dungeons-view.mjs'
 import { clock, esc, exact, famePerHour, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
 import { checkVerdict, lootHtml } from './loot-view.mjs'
@@ -88,6 +88,7 @@ let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let copiedSection = null // Pantalla a la que pertenece el resumen que se muestra para copiar a mano.
 let scheduled = false
+let dungeonFilter = '' // Tipo de mazmorra elegido en la lista. Vacío para mostrarlos todos.
 // Momento del último reinicio que aún se puede deshacer. Main tiene la última palabra sobre el plazo.
 let resetAt = null
 let undoTimer
@@ -641,13 +642,30 @@ function markPressedButton(group, selectedValue) {
 }
 
 function renderDungeons({ dungeonId }) {
-  const dungeons = data.read('dungeons')
+  const dungeons = visibleDungeons()
   const detailKey = data.zoneDetailKey(dungeonId)
   const message = 'Todavía no hay mazmorras. Se registran solas al entrar en una.'
   const html = dungeons?.length
-    ? dungeonsHtml(dungeons, dungeonId, data.read(detailKey), emptyResource(detailKey, 'Este registro ya no está disponible.'))
+    ? dungeonsHtml(dungeons, dungeonId, data.read(detailKey), emptyResource(detailKey, 'Este registro ya no está disponible.'), isConfirming('remove-dungeon', [dungeonId]))
     : emptyList('dungeons', message)
   put('dungeon-list', html)
+}
+
+// Actualiza las opciones del filtro y aplica la elegida. Si su tipo desaparece, vuelve a mostrarlo todo.
+function visibleDungeons() {
+  const dungeons = data.read('dungeons') ?? []
+  const filter = node('dungeon-filter')
+  const types = dungeonTypes(dungeons)
+  if (!types.includes(dungeonFilter)) dungeonFilter = ''
+  put('dungeon-filter', dungeonFilterOptions(types))
+  filter.hidden = types.length < 2
+  filter.value = dungeonFilter
+  return filterDungeons(dungeons, dungeonFilter)
+}
+
+function handleDungeonFilter(event) {
+  dungeonFilter = event.target.value
+  scheduleRender()
 }
 
 function renderLoot() {
@@ -765,6 +783,21 @@ async function exportDungeon() {
   } catch (error) {
     console.error(error)
     feedback('No se ha podido exportar la mazmorra.')
+  }
+}
+
+async function removeDungeon() {
+  const { dungeonId } = data.getView()
+  if (!confirmAction('remove-dungeon', [dungeonId])) return
+  try {
+    const isRemoved = await api.removeDungeon(dungeonId)
+    feedback(isRemoved ? 'Mazmorra eliminada' : 'Esa mazmorra no se puede eliminar.')
+    if (!isRemoved) return
+    data.selectDungeon(null)
+    data.invalidate({ areas: ['dungeons', 'loot'] })
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido eliminar la mazmorra.')
   }
 }
 
@@ -927,6 +960,10 @@ async function handleClick(event) {
   }
   if (button.dataset.action === 'export-dungeon') {
     await exportDungeon()
+    return
+  }
+  if (button.dataset.action === 'remove-dungeon') {
+    await removeDungeon()
     return
   }
   if (button.dataset.action === 'copy-dungeon') {
@@ -1093,6 +1130,7 @@ let savedRowSize = defaultRowSize
 try { savedRowSize = localStorage.getItem(rowSizeStorageKey) || defaultRowSize } catch { /* Usar el tamaño inicial. */ }
 applyRowSize(savedRowSize, false)
 node('row-size').addEventListener('change', handleRowSizeChange)
+node('dungeon-filter').addEventListener('change', handleDungeonFilter)
 node('check-updates').addEventListener('change', saveUpdatePreference)
 root.addEventListener('error', removeBrokenImage, true)
 
