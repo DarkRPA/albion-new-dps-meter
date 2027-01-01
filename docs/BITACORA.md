@@ -7,8 +7,11 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - **Ramas:** `main` es la versión 5.X.X y posteriores. `4.x` sale de `v4.2.0`, el último commit anterior al desarrollo con IA, y es
   independiente: **no llevar a ella código ni commits hechos con IA**. Ambas están en GitHub desde el 2027-01-01.
 - **Licencia:** GPL-3.0-only desde la 5.0.1, la misma que `ao-network-revitalized`. La rama `4.x` y las versiones anteriores siguen con MIT por decisión del usuario (2027-01-01): no cambiarla.
-- **Hechos: registro de mazmorras y control del botín** (pantallas Mazmorras y Botín). Diseño aprobado en
+- **Hechos: registro de mazmorras y control del botín** (pantalla Registros). Diseño aprobado en
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
+- **Hechos: botín dentro de Registros, comparación en una ventana y recogidas del suelo.** La pantalla Botín ya no existe. Diseño
+  aprobado en `docs/superpowers/specs/2027-01-01-botin-en-registros-design.md`. Visto en Firefox con los datos de la simulación, no en
+  Electron, y **sin probar en Albion**.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
 - **Versión 5.0.2, en la rama `version-5.0.2`.** Hechas la optimización, la estabilidad y las seis mejoras de calidad de vida (apartados
@@ -26,7 +29,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | **Repaso de muertes en el juego** | Comprobar que incluye el golpe mortal. Si Albion avisa de la muerte antes que del golpe, faltaría |
 | **Mazmorras y botín en el juego** | Abrir la aplicación con `ALBION_RECORD_DUNGEON=1`, hacer una mazmorra de varios pisos, abrir cofres y la pestaña del gremio. Revisar `mazmorra.jsonl`, en la carpeta de datos: rarezas, que el `objectId` de `AttachItemContainer` sea el del cofre, que `privateContainerGuid` sea el de la pestaña y que la cantidad y el valor sean correctos. Solo está probado con la simulación |
 | **5.0.2 en el juego** | Cambiar de red o conectar una VPN con el medidor abierto; abrirlo dos veces; y que una carga larga no muestre "Sin datos de Albion" (`MAXIMUM_SILENCE_MS`, 20 s) |
-| Quién se llevó cada objeto | Albion envía `OtherGrabbedLoot` con el nombre del jugador. Ya se graba con `ALBION_RECORD_DUNGEON` |
+| **Recogidas del suelo en el juego** | Con `ALBION_RECORD_DUNGEON=1`, recoger algo de una bolsa, que lo haga un compañero y sacar algo de un cofre. Revisar `OtherGrabbedLoot` en `mazmorra.jsonl`: si Albion avisa de lo que recoge el propio jugador, si avisa de lo que se saca de los cofres y con qué `lootedFromName`. Si ese nombre no contiene el del cofre, se contaría dos veces y daría robos falsos (`isFromReadChest`, en `LootPickups`) |
 | Sesiones guardadas | Guardar resúmenes en disco, compararlos y consultar a quien salió de la party. Sus datos ya se conservan en `Encounter` |
 | Dividir `renderer.js` | Un archivo por pantalla |
 | Plata y botín por hora | `ao-network-revitalized` ya da nombre a esos eventos |
@@ -57,8 +60,10 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   `Encounter`, así que "Reiniciar" y el modo Boss no la afectan. `Zone` reconoce el tipo de mapa.
 - `LootController`: relaciona cofres, contenedores y objetos, y guarda la última pestaña del gremio. `compareLoot` compara.
 - `RecordStorage`: un JSON por registro en `mazmorras/`, en la carpeta de datos. El mundo abierto solo se guarda si se ha visto
-  el contenido de un cofre.
-- `dungeons-view.mjs` y `loot-view.mjs`: las pantallas nuevas. `format.mjs`: formatos comunes.
+  el contenido de un cofre o si alguien ha recogido algo del suelo.
+- `LootPickups`: qué recogidas de la party deben estar en el gremio. Llegan por `SessionController.registerPickup` y las agrupa `ZoneVisit`.
+- `dungeons-view.mjs`: la pantalla Registros. `loot-view.mjs`: la ventana de comparación. `tooltip.mjs`: texto de ayuda inmediato
+  (`data-tooltip`). `format.mjs`: formatos comunes.
 - `DungeonRecorder`: grabadora de diagnóstico de mazmorras y botín.
 - `FameRecorder`: grabadora de diagnóstico para M1.
 
@@ -122,8 +127,11 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   (decisión del usuario). Las bolsas de plata (`_SILVERBAG_`) se ignoran por completo.
 - El rojo y el verde solo se usan cuando son seguros. Un objeto queda "Sin comprobar" si la pestaña se leyó antes de abrir el cofre
   o si tiene objetos sin identificar, y "Está todo" solo aparece si se ha visto el contenido de todos los cofres abiertos.
-- En Botín se proponen las zonas de las últimas 12 h sin comprobar (`LootProposal`). Una zona queda comprobada cuando se ve que todo
-  está y no sobra nada, así no vuelve a salir en rojo al vaciar la pestaña. Si sí faltaba algo, el usuario debe quitarla a mano.
+- El usuario elige en la lista qué registros compara, de mazmorras o de mundo abierto (decisión del usuario). Ya no se proponen solos; la
+  ventana avisa de los de las últimas 12 h sin comprobar que no se han elegido (`LootProposal`). Un registro queda comprobado cuando
+  se ve que todo está y no sobra nada, o cuando lo decide el usuario.
+- Lo recogido del suelo se guarda de todos los jugadores y siempre cuenta al comparar (decisión del usuario), pero solo se exige lo de la
+  party y el jugador local. Albion no indica su calidad: acepta cualquiera que no haga falta para los cofres. Tampoco su valor.
 - Cada viaje a un mapa abierto es un registro distinto: sus ID's de cofre pueden repetirse. Durante 30 min, el mismo ID es el mismo cofre.
 - La curación se exporta en positivo en las mazmorras; `bosses.json` conserva el signo negativo de main.
 - El contenido de un cofre es el de la primera vez que se ve. Lo que otro saque antes no queda registrado.
