@@ -4,6 +4,7 @@
   "description": "A simple DPS Meter for Albion Online",
   "main": "./out/main/index.js",
   "author": "Eryos",
+  "license": "GPL-3.0-only",
   "homepage": "https://github.com/DarkRPA/albion-new-dps-meter",
   "scripts": {
     "format": "prettier --write .",

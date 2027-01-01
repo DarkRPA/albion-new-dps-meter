@@ -4,7 +4,14 @@
 Sadly [Triky313/AlbionOnline-StatisticsAnalysis](https://github.com/Triky313/AlbionOnline-StatisticsAnalysis) does not work and is not expected to work on Linux anytime soon, for this reason I decided to make my own DPS Meter since I am a heavy PVE player and not being able to flex my DPS on others well, was a *nuisance*.
 Anyways this is the evolution of my old, poorly (and badly) made ancient dps meter which now includes better DPS calculation, better tracking and a better visual design.
 
-Since I'm more of a back-end dev, the only thing developed with AI was the front-end, everything else was made by me.
+# Versions and use of AI
+
+There are two independent versions, so you can choose the approach you prefer:
+
+| Version | Branch | Use of AI |
+|---|---|---|
+| 5.X.X and later | `main` | Developed with the help of AI, both the front-end and the back-end |
+| 4.X.X | `4.x` | Since I'm more of a back-end dev, the only thing developed with AI was the front-end, everything else was made by me |
 
 # How to use?
 
@@ -36,3 +43,9 @@ The final command should look something like this.
 And then it should be on and ready.
 
 ![image](https://i.postimg.cc/Znhpsqdx/Captura-de-pantalla-20261107-132537.png)
+
+# License
+
+Copyright (C) 2026-2027 Eryos
+
+This program is licensed under the [GNU General Public License v3.0](license.txt) (`GPL-3.0-only`) and comes with no warranty.
