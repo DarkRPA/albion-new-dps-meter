@@ -236,11 +236,16 @@ function countItems(items:Array<LootItem>):Map<string, number>{
     return quantities;
 }
 
-/** Primero lo que falta y, dentro de cada estado, lo más valioso */
+/** Primero lo que falta, empezando por lo que más valor ha perdido, y dentro de los demás estados, lo más valioso */
 function compareCheckItems(firstItem:LootCheckItem, secondItem:LootCheckItem):number{
     const statusDifference:number = STATUS_ORDER[firstItem.status] - STATUS_ORDER[secondItem.status];
     if(statusDifference != 0) return statusDifference;
-    return getStackValue(secondItem) - getStackValue(firstItem);
+    return getComparedValue(secondItem) - getComparedValue(firstItem);
+}
+
+function getComparedValue(item:LootCheckItem):number{
+    if(item.status != "missing") return getStackValue(item);
+    return (item.estimatedValue ?? 0) * (item.quantity - item.foundQuantity);
 }
 
 function getStackValue(item:LootItem):number{

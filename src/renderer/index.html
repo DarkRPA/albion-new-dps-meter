@@ -133,18 +133,21 @@
                   </div>
                   <div id="record-list"></div>
                 </div>
-                <footer class="commands">
+                <footer id="record-commands" class="commands">
                   <span id="selection-status" class="muted small" role="status"></span>
                   <button class="compare-button" data-action="compare" disabled><span data-icon="chest"></span>Comparar</button>
                 </footer>
-                <dialog id="comparison-dialog" aria-labelledby="comparison-title">
+                <div id="comparison-view" hidden>
                   <div class="heading">
-                    <h2 id="comparison-title">Comparar con el cofre del gremio</h2>
-                    <button class="tool" data-action="close-comparison">Cerrar</button>
+                    <div class="comparison-title">
+                      <button class="tool" data-action="close-comparison">← Volver a registros</button>
+                      <h2>Comparar con el cofre del gremio</h2>
+                    </div>
+                    <div id="comparison-tools"></div>
                   </div>
                   <p id="comparison-status" class="sr-label" role="status"></p>
                   <div id="comparison-content"></div>
-                </dialog>
+                </div>
               </section>
               <section id="settings-view" hidden>
                 <div class="heading">

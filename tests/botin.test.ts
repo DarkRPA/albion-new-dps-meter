@@ -179,6 +179,13 @@ describe('Comprobación en el cofre del gremio', function () {
     ])
   })
 
+  it('ordena lo que falta por el valor perdido, no por el total', function () {
+    const manyRunes: TestItem = { ...RUNES, quantity: 1000 }
+    lootChest([manyRunes, STAFF])
+    openGuildTab([{ ...manyRunes, quantity: 999 }])
+    expect(checkAll().items).toMatchObject([{ itemId: STAFF_ITEM_ID }, { itemId: RUNE_ITEM_ID }])
+  })
+
   it('falta si solo está una parte', function () {
     lootChest([RUNES])
     openGuildTab([{ ...RUNES, quantity: 7 }])
@@ -448,7 +455,7 @@ describe('Recogido del suelo', function () {
     expect(check.items).toMatchObject([
       { itemId: RUNE_ITEM_ID, status: 'missing', quantity: 3, sources: [{ playerName: ALLY.name, quantity: 3 }] }
     ])
-    expect(comparisonHtml(getZones(), [getZones()[0].id], check, false)).toContain('Suelo: Aliado (3)')
+    expect(comparisonHtml(getZones(), [getZones()[0].id], check)).toContain('Suelo: Aliado (3)')
   })
 
   it('acepta cualquier calidad, porque Albion no la indica', function () {

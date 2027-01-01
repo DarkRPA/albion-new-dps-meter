@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bossDiscordSummary, sessionDiscordSummary } from '../src/renderer/src/discord-summary.mjs'
 import { chestListHtml, dungeonTypes, filterDungeons, filterRecordsByTab, recordsHtml } from '../src/renderer/src/dungeons-view.mjs'
 import { confirmButton } from '../src/renderer/src/format.mjs'
-import { comparisonHtml } from '../src/renderer/src/loot-view.mjs'
+import { acceptButtonHtml, comparisonHtml } from '../src/renderer/src/loot-view.mjs'
 
 const ZONE = { id: 'a', kind: 'randomDungeon', mode: 'solo', startedAt: 0, isChecked: false }
 const CHECK = { items: [], missingItems: 0, pendingItems: 0, unseenChests: 0, unknownItems: 0 }
@@ -14,25 +14,61 @@ describe('Botones que piden confirmación', function () {
   })
 })
 
-describe('Ventana de comparación', function () {
+describe('Pantalla de comparación', function () {
+  const RUNE = {
+    name: 'Runa',
+    tier: 'T5',
+    quantity: 4186,
+    foundQuantity: 1200,
+    estimatedValue: 10,
+    status: 'missing',
+    sources: [
+      { recordId: 'b', chestNumber: 2, rarity: 'rare' },
+      { recordId: 'b', playerName: 'Pepe', quantity: 74 }
+    ]
+  }
+  const ROAD = { ...ZONE, id: 'b', kind: 'openWorld', zoneName: 'Camino' }
+
   it('ofrece dar por comprobados los registros elegidos solo si alguno no lo está', function () {
-    expect(comparisonHtml([ZONE], ['a'], CHECK, false)).toContain('mark-loot-as-checked')
+    expect(acceptButtonHtml([ZONE], ['a'], false)).toContain('mark-loot-as-checked')
     const checkedZone = { ...ZONE, isChecked: true }
-    expect(comparisonHtml([checkedZone], ['a'], CHECK, false)).not.toContain('mark-loot')
+    expect(acceptButtonHtml([checkedZone, ROAD], ['a'], false)).toBe('')
+  })
+
+  it('muestra icono y la cantidad que falta, con el resto en el texto de ayuda', function () {
+    const html: string = comparisonHtml([ROAD], ['b'], { ...CHECK, items: [RUNE], missingItems: 1 })
+    const description = [
+      'Runa (T5)',
+      'En el gremio: 1200 de 4186 · Faltan 2986',
+      'Valor de lo que falta: 29,9 k',
+      'Salió en: Cofre 2 · Suelo: Pepe (74)'
+    ].join('\n')
+    expect(html).toContain('<b class="item-quantity" aria-hidden="true">2986</b>')
+    expect(html).toContain(`data-tooltip="${description}"`)
+    expect(html).toContain(`aria-label="${description}"`)
+    expect(html.split('Runa')).toHaveLength(3)
+  })
+
+  it('agrupa por estado y no muestra los grupos vacíos', function () {
+    const presentItem = { ...RUNE, status: 'present', foundQuantity: 4186 }
+    const items = [RUNE, presentItem, presentItem]
+    const html: string = comparisonHtml([ROAD], ['b'], { ...CHECK, items, missingItems: 1 })
+    expect(html).toContain('✗ Falta <span class="muted">· 1 tipo</span>')
+    expect(html).toContain('✓ Está <span class="muted">· 2 tipos</span>')
+    expect(html).not.toContain('Sin comprobar')
+    expect(html).toContain('<b class="item-quantity" aria-hidden="true">4186</b>')
+  })
+
+  it('no afirma cuántos hay en el gremio si no se ha podido comprobar', function () {
+    const pendingItem = { ...RUNE, status: 'pending', foundQuantity: 0 }
+    const html: string = comparisonHtml([ROAD], ['b'], { ...CHECK, items: [pendingItem], pendingItems: 1 })
+    expect(html).toContain('Sin comprobar · Salieron 4186')
+    expect(html).not.toContain('En el gremio')
   })
 
   it('indica de qué registro es cada cofre cuando se comparan varios', function () {
-    const item = {
-      name: 'Runa',
-      quantity: 5,
-      foundQuantity: 0,
-      status: 'missing',
-      sources: [{ recordId: 'b', chestNumber: 2, rarity: 'rare' }]
-    }
-    const road = { ...ZONE, id: 'b', kind: 'openWorld', zoneName: 'Camino' }
-    const check = { ...CHECK, items: [item], missingItems: 1 }
-    expect(comparisonHtml([ZONE, road], ['a', 'b'], check, false)).toContain('Camino: Cofre 2')
-    expect(comparisonHtml([ZONE, road], ['b'], check, false)).toContain('<td>Cofre 2</td>')
+    const html: string = comparisonHtml([ZONE, ROAD], ['a', 'b'], { ...CHECK, items: [RUNE], missingItems: 1 })
+    expect(html).toContain('Salió en:\nCamino: Cofre 2 · Suelo: Pepe (74)')
   })
 })
 

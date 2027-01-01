@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
-// Pantalla Registros y textos de las zonas que comparte con la ventana de comparación. Solo presenta lo que calcula main.
+// Pantalla Registros y textos de las zonas que comparte con la comparación. Solo presenta lo que calcula main.
 import { clock, confirmButton, esc, exact, famePerHour, fmt, percent, png } from './format.mjs'
 
 export const rarityLabels = {
@@ -274,22 +274,24 @@ function addQuantity(items, pickup) {
 
 function itemGrid(items) {
   let slots = ''
-  for (const item of items) slots += itemSlot(item)
+  for (const item of items) {
+    const units = item.quantity === 1 ? 'unidad' : 'unidades'
+    slots += itemSlot(item, fmt(item.quantity), `${itemLabel(item)} · ${exact(item.quantity)} ${units}`)
+  }
   return `<ul class="item-grid">${slots}</ul>`
 }
 
 // Como en el juego: el icono con la cantidad en la esquina. El nombre aparece al pasar el ratón.
-function itemSlot(item) {
-  const units = item.quantity === 1 ? 'unidad' : 'unidades'
-  const description = esc(`${itemLabel(item)} · ${exact(item.quantity)} ${units}`)
-  return `<li class="item-slot" data-tooltip="${description}"><span role="img" aria-label="${description}">${itemImage(item)}</span><b class="item-quantity" aria-hidden="true">${fmt(item.quantity)}</b></li>`
+export function itemSlot(item, quantityText, description) {
+  const safeDescription = esc(description)
+  return `<li class="item-slot" data-tooltip="${safeDescription}"><span role="img" aria-label="${safeDescription}">${itemImage(item)}</span><b class="item-quantity" aria-hidden="true">${esc(quantityText)}</b></li>`
 }
 
 export function unidentifiedItems(count) {
   return count === 1 ? '1 objeto sin identificar' : `${count} objetos sin identificar`
 }
 
-export function itemImage(item) {
+function itemImage(item) {
   return png(item.imageUrl, '', item.tier || '?', 'item-portrait')
 }
 

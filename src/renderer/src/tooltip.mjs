@@ -42,7 +42,8 @@ function placeTooltip(ownerBounds) {
   const centeredLeft = ownerBounds.left + ownerBounds.width / 2 - width / 2
   const maximumLeft = window.innerWidth - width - MARGIN_PX
   const topAbove = ownerBounds.top - height - MARGIN_PX
-  const top = topAbove >= MARGIN_PX ? topAbove : ownerBounds.bottom + MARGIN_PX
+  const maximumTop = window.innerHeight - height - MARGIN_PX
+  const top = topAbove >= MARGIN_PX ? topAbove : Math.min(ownerBounds.bottom + MARGIN_PX, maximumTop)
   tooltip.style.left = `${Math.max(MARGIN_PX, Math.min(centeredLeft, maximumLeft))}px`
-  tooltip.style.top = `${top}px`
+  tooltip.style.top = `${Math.max(MARGIN_PX, top)}px`
 }

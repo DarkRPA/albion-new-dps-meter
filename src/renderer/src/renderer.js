@@ -4,7 +4,7 @@ import { bossDiscordSummary, dungeonDiscordSummary, sessionDiscordSummary } from
 import { dungeonFilterOptions, dungeonTypes, filterDungeons, filterRecordsByTab, recordsHtml } from './dungeons-view.mjs'
 import { clock, esc, exact, famePerHour, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
-import { checkVerdict, comparisonHtml } from './loot-view.mjs'
+import { acceptButtonHtml, checkVerdict, comparisonHtml } from './loot-view.mjs'
 import { installTooltip, refreshTooltip } from './tooltip.mjs'
 
 // Este archivo presenta los datos y envía acciones del usuario.
@@ -89,6 +89,8 @@ let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let copiedSection = null // Pantalla a la que pertenece el resumen que se muestra para copiar a mano.
 let scheduled = false
+let isComparisonVisible = false // Si la comparación ocupa el lugar de la lista de registros.
+let recordListScroll = 0 // Posición de la lista al abrir la comparación, para recuperarla al volver.
 let dungeonFilter = '' // Tipo de mazmorra elegido en la lista. Vacío para mostrarlos todos.
 // Momento del último reinicio que aún se puede deshacer. Main tiene la última palabra sobre el plazo.
 let resetAt = null
@@ -193,7 +195,6 @@ async function markLootAsChecked() {
   if (!confirmAction('mark-loot-as-checked', selectedIds)) return
   try {
     await api.markLootAsChecked(selectedIds)
-    // La ventana taparía el aviso.
     data.closeComparison()
     feedback('Botín dado por comprobado')
     data.invalidate({ areas: ['dungeons', 'loot'] })
@@ -538,7 +539,8 @@ function render() {
   node('no-map-screen').hidden = ui.mapReady || ui.section !== 'Combate'
   if (ui.section !== copiedSection) node('copy-fallback').hidden = true
   const main = root.querySelector('main')
-  const scrollPanel = node(scrollPanelIds[ui.section])
+  const isComparing = ui.section === 'Registros' && ui.isComparing
+  const scrollPanel = node(isComparing ? 'comparison-view' : scrollPanelIds[ui.section])
   const scroll = scrollPanel.scrollTop
   const focused = document.activeElement
   const focusKey = main.contains(focused) ? focusableAttribute(focused) : undefined
@@ -592,6 +594,7 @@ function render() {
     main.querySelector(selector)?.focus({ preventScroll: true })
   }
   scrollPanel.scrollTop = scroll
+  if (ui.section === 'Registros') settleRecordsScreen(isComparing)
   refreshTooltip()
 }
 
@@ -706,20 +709,29 @@ function handleRecordSelection(event) {
 }
 
 function renderComparison(isComparing, selectedIds) {
-  const dialog = node('comparison-dialog')
-  if (!isComparing) {
-    if (dialog.open) dialog.close()
-    return
-  }
+  node('records-scroll').hidden = isComparing
+  node('record-commands').hidden = isComparing
+  node('comparison-view').hidden = !isComparing
+  if (!isComparing) return
   const checkKey = data.lootCheckKey(selectedIds)
   const check = data.read(checkKey)
+  const records = data.read('records') ?? []
   const html = check
-    ? comparisonHtml(data.read('records'), selectedIds, check, isConfirming('mark-loot-as-checked', selectedIds))
+    ? comparisonHtml(records, selectedIds, check)
     : emptyResource(checkKey, 'La comprobación no está disponible.')
   put('comparison-content', html)
+  put('comparison-tools', check ? acceptButtonHtml(records, selectedIds, isConfirming('mark-loot-as-checked', selectedIds)) : '')
   // Región fija para los lectores de pantalla: el aviso visible se vuelve a crear en cada cambio.
   announce('comparison-status', check?.guildTab ? checkVerdict(check).text : '')
-  if (!dialog.open) dialog.showModal()
+}
+
+// Al pasar de la lista a la comparación, o al revés, lleva el foco a la pantalla nueva. La lista vuelve a donde estaba.
+function settleRecordsScreen(isComparing) {
+  if (isComparing === isComparisonVisible) return
+  isComparisonVisible = isComparing
+  if (!isComparing) node('records-scroll').scrollTop = recordListScroll
+  const action = isComparing ? 'close-comparison' : 'compare'
+  root.querySelector(`[data-action="${action}"]`).focus({ preventScroll: true })
 }
 
 // Una lista vacía es un resultado correcto; que no haya llegado todavía, o que falle, no.
@@ -987,6 +999,7 @@ async function handleClick(event) {
     return
   }
   if (button.dataset.action === 'compare') {
+    recordListScroll = node('records-scroll').scrollTop
     data.openComparison()
     return
   }
@@ -1172,8 +1185,6 @@ applyRowSize(savedRowSize, false)
 node('row-size').addEventListener('change', handleRowSizeChange)
 node('dungeon-filter').addEventListener('change', handleDungeonFilter)
 node('record-list').addEventListener('change', handleRecordSelection)
-// También se cierra con Escape, sin pasar por el botón.
-node('comparison-dialog').addEventListener('close', data.closeComparison)
 installTooltip(root, node('item-tooltip'))
 node('check-updates').addEventListener('change', saveUpdatePreference)
 root.addEventListener('error', removeBrokenImage, true)

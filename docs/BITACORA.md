@@ -9,7 +9,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - **Licencia:** GPL-3.0-only desde la 5.0.1, la misma que `ao-network-revitalized`. La rama `4.x` y las versiones anteriores siguen con MIT por decisión del usuario (2027-01-01): no cambiarla.
 - **Hechos: registro de mazmorras y control del botín** (pantalla Registros). Diseño aprobado en
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
-- **Hechos: botín dentro de Registros, comparación en una ventana y recogidas del suelo.** La pantalla Botín ya no existe. Diseño
+- **Hechos: botín dentro de Registros, comparación con el cofre del gremio y recogidas del suelo.** La pantalla Botín ya no existe. Diseño
   aprobado en `docs/superpowers/specs/2027-01-01-botin-en-registros-design.md`. Visto en Firefox con los datos de la simulación, no en
   Electron, y **sin probar en Albion**.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
@@ -62,7 +62,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - `RecordStorage`: un JSON por registro en `mazmorras/`, en la carpeta de datos. El mundo abierto solo se guarda si se ha visto
   el contenido de un cofre o si alguien ha recogido algo del suelo.
 - `LootPickups`: qué recogidas de la party deben estar en el gremio. Llegan por `SessionController.registerPickup` y las agrupa `ZoneVisit`.
-- `dungeons-view.mjs`: la pantalla Registros. `loot-view.mjs`: la ventana de comparación. `tooltip.mjs`: texto de ayuda inmediato
+- `dungeons-view.mjs`: la pantalla Registros. `loot-view.mjs`: la comparación, que ocupa el lugar de la lista. `tooltip.mjs`: texto de ayuda inmediato
   (`data-tooltip`). `format.mjs`: formatos comunes.
 - `DungeonRecorder`: grabadora de diagnóstico de mazmorras y botín.
 - `FameRecorder`: grabadora de diagnóstico para M1.
@@ -128,8 +128,10 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - El rojo y el verde solo se usan cuando son seguros. Un objeto queda "Sin comprobar" si la pestaña se leyó antes de abrir el cofre
   o si tiene objetos sin identificar, y "Está todo" solo aparece si se ha visto el contenido de todos los cofres abiertos.
 - El usuario elige en la lista qué registros compara, de mazmorras o de mundo abierto (decisión del usuario). Ya no se proponen solos; la
-  ventana avisa de los de las últimas 12 h sin comprobar que no se han elegido (`LootProposal`). Un registro queda comprobado cuando
+  comparación avisa de los de las últimas 12 h sin comprobar que no se han elegido (`LootProposal`). Un registro queda comprobado cuando
   se ve que todo está y no sobra nada, o cuando lo decide el usuario.
+- La comparación es una pantalla, no un modal, y cada objeto es solo icono y cantidad (decisión del usuario, tras verla con 282 tipos). En
+  «Falta», el número y el orden son los de lo que falta, no los de lo que salió. El resto está en el texto de ayuda.
 - Lo recogido del suelo se guarda de todos los jugadores y siempre cuenta al comparar (decisión del usuario), pero solo se exige lo de la
   party y el jugador local. Albion no indica su calidad: acepta cualquiera que no haga falta para los cofres. Tampoco su valor.
 - Cada viaje a un mapa abierto es un registro distinto: sus ID's de cofre pueden repetirse. Durante 30 min, el mismo ID es el mismo cofre.

@@ -1,36 +1,73 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
-// Ventana de comparación: si lo que ha salido en los registros elegidos está en el cofre del gremio.
-import { itemImage, itemLabel, unidentifiedItems, zoneTitle } from './dungeons-view.mjs'
+// Pantalla de comparación: si lo que ha salido en los registros elegidos está en el cofre del gremio.
+import { itemLabel, itemSlot, unidentifiedItems, zoneTitle } from './dungeons-view.mjs'
 import { confirmButton, esc, exact, fmt } from './format.mjs'
 
-// El estado se lee también en el texto, para no depender de distinguir el rojo del verde.
-const statusLabels = { missing: '✗ Falta', present: '✓ Está', pending: 'Sin comprobar' }
+// En el orden en que se muestran. El estado se lee también en el texto, para no depender de distinguir el rojo del verde.
+const statusLabels = { missing: '✗ Falta', pending: 'Sin comprobar', present: '✓ Está' }
 
-// isConfirming indica que se espera el segundo clic para dar el botín por comprobado.
-export function comparisonHtml(records, selectedIds, check, isConfirming) {
+export function comparisonHtml(records, selectedIds, check) {
   const selectedRecords = []
   let forgottenRecords = 0
   for (const record of records) {
     if (selectedIds.includes(record.id)) selectedRecords.push(record)
     else if (record.isAwaitingCheck) forgottenRecords++
   }
-  return `${guildTabNotice(check, selectedRecords, forgottenRecords)}${checkTable(check.items, selectedRecords)}${acceptButton(selectedRecords, isConfirming)}`
+  return guildTabNotice(check, selectedRecords, forgottenRecords) + itemGroups(check.items, selectedRecords)
 }
 
 // Si ya se sabe qué ha pasado con lo que falta, evita que el registro siga pendiente.
-function acceptButton(selectedRecords, isConfirming) {
-  for (const record of selectedRecords) {
-    if (record.isChecked) continue
-    return `<div class="record-tools">${confirmButton('mark-loot-as-checked', 'Dar por comprobado', 'Pulsa otra vez para confirmar', isConfirming)}</div>`
+// isConfirming indica que se espera el segundo clic.
+export function acceptButtonHtml(records, selectedIds, isConfirming) {
+  for (const record of records) {
+    if (record.isChecked || !selectedIds.includes(record.id)) continue
+    return confirmButton('mark-loot-as-checked', 'Dar por comprobado', 'Pulsa otra vez para confirmar', isConfirming)
   }
   return ''
 }
 
-function checkTable(items, selectedRecords) {
+function itemGroups(items, selectedRecords) {
   if (!items.length) return '<p class="skills-empty">Estos registros no tienen objetos que comparar.</p>'
-  let rows = ''
-  for (const item of items) rows += checkRow(item, selectedRecords)
-  return `<div class="table-scroll"><table class="loot-table" aria-label="Comprobación del botín"><thead><tr><th>ESTADO</th><th>OBJETO</th><th>EN EL GREMIO</th><th title="De lo que falta o, si está todo, del total">VALOR</th><th>SALIÓ EN</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  let groups = ''
+  for (const status of Object.keys(statusLabels)) groups += itemGroup(status, items, selectedRecords)
+  return groups
+}
+
+function itemGroup(status, items, selectedRecords) {
+  let slots = ''
+  let count = 0
+  for (const item of items) {
+    if (item.status !== status) continue
+    slots += itemSlot(item, exact(shownQuantity(item)), describeItem(item, selectedRecords))
+    count++
+  }
+  if (!count) return ''
+  return `<section class="check-group ${status}"><h3>${statusLabels[status]} <span class="muted">· ${exact(count)} ${count === 1 ? 'tipo' : 'tipos'}</span></h3><ul class="item-grid">${slots}</ul></section>`
+}
+
+// En lo que falta interesa cuánto se ha perdido, no cuánto salió.
+function shownQuantity({ status, quantity, foundQuantity }) {
+  return status === 'missing' ? quantity - foundQuantity : quantity
+}
+
+// Texto de ayuda de un objeto, con un dato por línea.
+function describeItem(item, selectedRecords) {
+  const lines = [itemLabel(item), describeQuantity(item)]
+  if (item.estimatedValue) {
+    const valueLabel = item.status === 'missing' ? 'Valor de lo que falta' : 'Valor'
+    lines.push(`${valueLabel}: ${fmt(item.estimatedValue * shownQuantity(item))}`)
+  }
+  lines.push(describeSources(item.sources, selectedRecords))
+  return lines.join('\n')
+}
+
+function describeQuantity(item) {
+  const { status, quantity, foundQuantity } = item
+  if (status === 'pending') return `Sin comprobar · Salieron ${exact(quantity)}`
+  const found = `En el gremio: ${exact(foundQuantity)} de ${exact(quantity)}`
+  if (status !== 'missing') return found
+  const missingQuantity = shownQuantity(item)
+  return `${found} · ${missingQuantity === 1 ? 'Falta' : 'Faltan'} ${exact(missingQuantity)}`
 }
 
 function guildTabNotice(check, selectedRecords, forgottenRecords) {
@@ -81,18 +118,7 @@ function checkWarnings({ guildTab, pendingItems, unseenChests, unknownItems, has
   return warnings
 }
 
-function checkRow(item, selectedRecords) {
-  const { status, quantity, foundQuantity, estimatedValue, sources } = item
-  const quantityText = status === 'pending' ? `— de ${exact(quantity)}` : `${exact(foundQuantity)} de ${exact(quantity)}`
-  // En lo que falta interesa cuánto se ha perdido, no cuánto valía todo.
-  const missingQuantity = quantity - foundQuantity
-  const valuedQuantity = status === 'missing' ? missingQuantity : quantity
-  const value = estimatedValue ? fmt(estimatedValue * valuedQuantity) : '—'
-  const missingText = status === 'missing' ? `<small class="red">${missingQuantity === 1 ? 'Falta' : 'Faltan'} ${exact(missingQuantity)}</small>` : ''
-  return `<tr class="${status}"><td><span class="item-status">${statusLabels[status]}</span></td><td><div class="item-cell">${itemImage(item)}<span class="item-name">${esc(itemLabel(item))}</span></div></td><td>${quantityText}${missingText}</td><td>${value}</td><td>${esc(describeSources(sources, selectedRecords))}</td></tr>`
-}
-
-// Con varios registros elegidos, el número del cofre no basta para saber cuál es.
+// Con varios registros elegidos, el número del cofre no basta para saber cuál es: cada registro ocupa una línea.
 function describeSources(sources, selectedRecords) {
   const descriptions = []
   for (const record of selectedRecords) {
@@ -100,7 +126,8 @@ function describeSources(sources, selectedRecords) {
     if (!places) continue
     descriptions.push(selectedRecords.length > 1 ? `${zoneTitle(record)}: ${places}` : places)
   }
-  return descriptions.join(' · ')
+  const separator = selectedRecords.length > 1 ? '\n' : ' '
+  return `Salió en:${separator}${descriptions.join('\n')}`
 }
 
 function describePlaces(sources, recordId) {
