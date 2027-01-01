@@ -67,6 +67,7 @@ export function startApplication(): void {
   rmSync(path.join(app.getPath(), 'mazmorras'), { recursive: true, force: true })
   SESSION.zones.reload()
   SESSION.loot.reset()
+  SESSION.capture.reset()
 
   const programTime: ProgramTime = ProgramTime.getInstance()
   programTime.programStarted = false

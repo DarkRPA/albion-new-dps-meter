@@ -114,8 +114,12 @@ export function createCombatDataController(
   // Describe qué datos necesita la pantalla actual, sin ejecutar sus getters.
   // La vista avanzada solo demanda el historial del jugador seleccionado.
   function demanded() {
+    const receiving = scalar('receiving', 'isReceivingData')
+    // La pantalla de espera solo necesita saber si llega algo de Albion.
+    if (!ui.mapReady && !STORED_SECTIONS.includes(ui.section)) return [receiving]
     // Los controles siguen visibles en el pie incluso dentro de Ajustes.
     const controls = [
+      receiving,
       scalar('paused', 'isPaused'),
       scalar('bossMode', 'isBossMode'),
       scalar('bossName', 'getActiveBossName')
@@ -182,8 +186,7 @@ export function createCombatDataController(
   // Cada invalidación despacha las consultas aquí, sin depender de render ni de
   // una microtarea. load marca inFlight antes del primer await para no duplicarlas.
   function refresh() {
-    const isReadable = ui.mapReady || STORED_SECTIONS.includes(ui.section)
-    if (disposed || !started || !isReadable) return Promise.resolve([])
+    if (disposed || !started) return Promise.resolve([])
     const requests = []
     for (const entry of ensureDemandedResources()) {
       if (entry.dirty && !entry.inFlight && !missingMethods.has(entry.method)) {
@@ -272,7 +275,7 @@ export function createCombatDataController(
     // También después de reset: invalidar no depende de una carga anterior.
     ensureDemandedResources()
     for (const entry of resources.values()) {
-      const isControl = ['paused', 'bossMode', 'bossName'].includes(entry.area)
+      const isControl = ['receiving', 'paused', 'bossMode', 'bossName'].includes(entry.area)
       const area = isControl ? 'controls' : entry.area
       if (!areas.includes(area)) continue
       if (entry.player && playerNames && !playerNames.includes(entry.player)) continue
@@ -322,7 +325,8 @@ export function createCombatDataController(
   }
 
   // Instalar los avisos una sola vez. Registrar recursos no desbloquea el medidor:
-  // refresh espera a que mapa-cargado o isMapLoaded confirmen el cambio de zona.
+  // hasta que mapa-cargado o isMapLoaded confirmen el cambio de zona, demanded solo pide
+  // el estado de la captura y los registros guardados.
   function start() {
     if (started || disposed) return
     started = true
@@ -334,6 +338,7 @@ export function createCombatDataController(
     subscribe('onPlayerRemoved', refreshRoster)
     subscribe('onLocalPlayerLeave', refreshRoster)
     checkIfMapIsLoaded()
+    refresh()
   }
 
   return {

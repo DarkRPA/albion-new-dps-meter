@@ -105,6 +105,10 @@ export const mainApi = {
   isPaused(): Promise<boolean> {
     return ipcRenderer.invoke("is-paused");
   },
+  /** Si llegan mensajes de Albion. */
+  isReceivingData(): Promise<boolean> {
+    return ipcRenderer.invoke("is-receiving-data");
+  },
   isMapLoaded(): Promise<boolean> {
     return ipcRenderer.invoke("is-map-loaded");
   },

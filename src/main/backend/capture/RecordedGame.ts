@@ -3,7 +3,7 @@ import { AlbionSniffer, Events, Operations } from "ao-network-revitalized";
 import { NetworkWatcher } from "./NetworkWatcher";
 
 /** Lo que la aplicación necesita de ao-network para recibir los mensajes de Albion */
-export type GameMessageSource = Pick<AlbionSniffer, "onEvent" | "onOperationResponse" | "onError" | "start">;
+export type GameMessageSource = Pick<AlbionSniffer, "onEvent" | "onOperationResponse" | "onAnyMessage" | "onError" | "start">;
 
 /** Un mensaje de Albion guardado en un archivo */
 export interface RecordedMessage{
@@ -13,6 +13,10 @@ export interface RecordedMessage{
     /** El nombre del mensaje en ao-network */
     name:string;
     properties:Record<string, unknown>;
+}
+
+interface AnyMessageListener{
+    ():void;
 }
 
 interface RecordedMessageListener{
@@ -40,6 +44,7 @@ export function readRecordedMessages(filePath:string):Array<RecordedMessage>{
 export class RecordedGame{
     private readonly messages:Array<RecordedMessage>;
     private readonly listeners:Map<string, Array<RecordedMessageListener>> = new Map();
+    private readonly anyMessageListeners:Array<AnyMessageListener> = [];
     private nextPosition:number = 0;
     private startedAt:number = 0;
 
@@ -53,6 +58,10 @@ export class RecordedGame{
 
     public onOperationResponse(code:number, listener:RecordedMessageListener):void{
         this.addListener(`response-${code}`, listener);
+    }
+
+    public onAnyMessage(listener:AnyMessageListener):void{
+        this.anyMessageListeners.push(listener);
     }
 
     /** Una grabación no produce errores de captura */
@@ -84,6 +93,9 @@ export class RecordedGame{
     }
 
     private playMessage(message:RecordedMessage):void{
+        for(const listener of this.anyMessageListeners){
+            listener();
+        }
         const codes:Record<string, number> = message.kind == "event" ? Events : Operations;
         for(const listener of this.listeners.get(`${message.kind}-${codes[message.name]}`) ?? []){
             listener({ properties: message.properties, parameters: new Map() });

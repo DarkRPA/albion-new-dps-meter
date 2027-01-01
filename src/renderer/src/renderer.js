@@ -591,16 +591,26 @@ function render() {
   root.querySelector('[data-action="pause"] [data-icon]').innerHTML = icon(
     paused ? 'play' : 'pause'
   )
-  node('el-status').textContent = paused
-    ? 'Pausado'
-    : typeof paused === 'boolean'
-      ? 'Activo'
-      : 'Cargando…'
+  renderCaptureStatus(paused, data.read('receiving'))
   if (focusKey && !document.contains(focused)) {
     const selector = `[${focusKey}="${CSS.escape(focusValue)}"]`
     main.querySelector(selector)?.focus({ preventScroll: true })
   }
   scrollPanel.scrollTop = scroll
+}
+
+function renderCaptureStatus(paused, receiving) {
+  const isSilent = receiving === false
+  let text = 'Cargando…'
+  if (paused) text = 'Pausado'
+  else if (typeof receiving === 'boolean') text = isSilent ? 'Sin datos de Albion' : 'Recibiendo datos'
+  node('el-status').textContent = text
+  node('el-status').classList.toggle('red', !paused && isSilent)
+
+  if (typeof receiving !== 'boolean') return
+  node('waiting-status').textContent = isSilent
+    ? 'No llega nada de Albion: comprueba que el juego está abierto'
+    : 'Albion detectado: cambia de mapa'
 }
 
 function showGraph() {

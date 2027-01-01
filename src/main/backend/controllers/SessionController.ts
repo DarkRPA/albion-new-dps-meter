@@ -11,6 +11,7 @@ import { ProgramTime, type SavedTiming } from "../models/ProgramTime";
 import { Encounter } from "../models/combat/Encounter";
 import { ZoneVisit } from "../models/zone/ZoneVisit";
 import { app } from "electron";
+import { CaptureStatus } from "../capture/CaptureStatus";
 import path from "node:path";
 import { ChangeController } from "./ChangeController";
 import { EncounterController } from "./EncounterController";
@@ -53,6 +54,7 @@ export interface PartyChanges{
  * formato de los mensajes de Albion ni la interfaz
  */
 export class SessionController{
+    public readonly capture:CaptureStatus = new CaptureStatus();
     public readonly party:PartyController = new PartyController();
     public readonly entities:EntityController = new EntityController();
     public readonly statistics:StatisticController = new StatisticController();

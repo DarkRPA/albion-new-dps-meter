@@ -86,6 +86,7 @@ export class GameEventListener {
 
     DungeonRecorder.createFromEnvironment()?.listen(source);
 
+    source.onAnyMessage(SESSION.capture.registerMessage.bind(SESSION.capture));
     source.onError(onSnifferError);
   }
 

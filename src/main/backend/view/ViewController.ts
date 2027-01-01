@@ -28,6 +28,7 @@ import {
   isBossMode,
   isMapLoaded,
   isPaused,
+  isReceivingData,
 } from "./SessionQueries";
 import { createDungeonExport, getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
 import type { CombatDataChanged, UpdateStatus } from "../../../preload/combat.types";
@@ -44,6 +45,8 @@ const MINIMUM_RELOAD_INTERVAL_MS = 10000;
  */
 export class ViewController{
     private baseWindow:BrowserWindow;
+    /** El estado de la captura que se ha comunicado a la interfaz */
+    private wasReceivingData:boolean = false;
     private lastReloadAt:number = -MINIMUM_RELOAD_INTERVAL_MS;
 
     static instance:ViewController;
@@ -142,6 +145,7 @@ export class ViewController{
      */
     sendPendingChanges():void{
       SESSION.update();
+      this.registerCaptureChange();
       if(!this.baseWindow.isDestroyed() && this.baseWindow.isMinimized()) return;
 
       const programTime:ProgramTime = ProgramTime.getInstance();
@@ -151,6 +155,13 @@ export class ViewController{
 
       const changes:CombatDataChanged|undefined = SESSION.changes.takeChanges();
       if(changes != undefined) this.sendToWindow("combat-data-changed", changes);
+    }
+
+    /** Anota si ha cambiado el estado de la captura, que también depende del tiempo que pasa sin mensajes */
+    private registerCaptureChange():void{
+      if(isReceivingData() == this.wasReceivingData) return;
+      this.wasReceivingData = !this.wasReceivingData;
+      SESSION.changes.registerSessionChange("controls");
     }
 
     /**
@@ -212,6 +223,7 @@ export class ViewController{
       ipcMain.handle("get-player-dps-history", getPlayerDpsHistory);
 
       ipcMain.handle("is-paused", isPaused);
+      ipcMain.handle("is-receiving-data", isReceivingData);
       ipcMain.handle("is-boss-mode", isBossMode);
       ipcMain.handle("is-map-loaded", isMapLoaded);
 

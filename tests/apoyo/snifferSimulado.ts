@@ -17,6 +17,15 @@ export const eventListeners: Map<number, Set<MessageListener>> = new Map()
 export const responseListeners: Map<number, MessageListener> = new Map()
 export const captureState: { startError: Error | undefined } = { startError: undefined }
 
+const anyMessageListeners: Set<() => void> = new Set()
+
+/** Simula que llega un mensaje cualquiera de Albion */
+export function receiveAnyMessage(): void {
+  for (const listener of anyMessageListeners) {
+    listener()
+  }
+}
+
 /**
  * Sustituto de AlbionSniffer. No captura red: las pruebas lanzan los mensajes a mano.
  */
@@ -29,6 +38,11 @@ export class AlbionSniffer {
 
   public onOperationResponse(code: number, listener: MessageListener): void {
     responseListeners.set(code, listener)
+  }
+
+  public onAnyMessage(listener: () => void): void {
+    anyMessageListeners.clear()
+    anyMessageListeners.add(listener)
   }
 
   public onError(): void {}

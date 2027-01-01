@@ -36,6 +36,10 @@ export function isPaused():boolean{
   return ProgramTime.getInstance().paused;
 }
 
+export function isReceivingData():boolean{
+  return SESSION.capture.isReceiving();
+}
+
 export function isBossMode():boolean{
   return SESSION.encounters.isBossActive();
 }

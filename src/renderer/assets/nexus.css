@@ -1223,3 +1223,4 @@ body {
 #albion-nexus .loot-table td small { display: block; font-size: 11px; }
 
 #albion-nexus .tool.danger { border-color: var(--red); color: var(--red); background: #321c1c; }
+#albion-nexus .capture-status.red { color: var(--red); }
