@@ -236,6 +236,7 @@ export class ViewController{
       ipcMain.on("pause", pauseSession);
       ipcMain.on("unpause", unpauseSession);
       ipcMain.on("reset", resetSession);
+      ipcMain.handle("undo-reset", undoReset);
       ipcMain.on("boss-mode", changeBossMode);
     }
 }
@@ -261,6 +262,13 @@ function unpauseSession():void{
 
 function resetSession():void{
   SESSION.restart();
+}
+
+/**
+ * @returns true si se ha recuperado la sesión, false si ya no es posible
+ */
+function undoReset():boolean{
+  return SESSION.undoRestart();
 }
 
 function changeBossMode(_event:IpcMainEvent, isActive:boolean):void{

@@ -172,6 +172,10 @@ export const mainApi = {
   sendReset(): void {
     ipcRenderer.send("reset");
   },
+  /** Devuelve false si ya no se puede deshacer. */
+  undoReset(): Promise<boolean> {
+    return ipcRenderer.invoke("undo-reset");
+  },
   sendPause(): void {
     ipcRenderer.send("pause");
   },

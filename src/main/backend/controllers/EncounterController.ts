@@ -212,9 +212,17 @@ export class EncounterController{
 
     /**
      * Olvida lo ocurrido en la sesión. El historial de bosses se conserva
+     * @returns La sesión anterior, por si hay que recuperarla
      */
-    public restartSession():void{
+    public restartSession():Encounter{
+        const previousSession:Encounter = this.session;
         this.session = new Encounter(0);
+        return previousSession;
+    }
+
+    public restoreSession(previousSession:Encounter):void{
+        this.session = previousSession;
+        this.changes.registerEncounterChange();
     }
 
     public clearBossHistory():void{

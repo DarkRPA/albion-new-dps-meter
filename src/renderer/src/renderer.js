@@ -95,6 +95,12 @@ let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
 let copiedSection = null // Pantalla a la que pertenece el resumen que se muestra para copiar a mano.
 let scheduled = false
+// Momento del último reinicio que aún se puede deshacer. Main tiene la última palabra sobre el plazo.
+let resetAt = null
+let undoTimer
+const undoDurationMs = 10000
+// Un doble clic no debe contar como dos decisiones distintas.
+const doubleClickMs = 500
 let noticeTimer
 let observedPlot
 const graphObserver = new ResizeObserver(drawGraph)
@@ -132,6 +138,26 @@ function chooseDefaultPlayer() {
   const local = data.read('localPlayer')
   const candidate = players.includes(local) ? local : players[0]
   if (candidate) data.selectPlayer(candidate)
+}
+
+function offerUndo() {
+  clearTimeout(undoTimer)
+  resetAt = performance.now()
+  undoTimer = setTimeout(withdrawUndo, undoDurationMs)
+}
+
+function withdrawUndo() {
+  clearTimeout(undoTimer)
+  resetAt = null
+  scheduleRender()
+}
+
+async function undoReset() {
+  if (performance.now() - resetAt < doubleClickMs) return
+  withdrawUndo()
+  const isRestored = await api.undoReset()
+  feedback(isRestored ? 'Sesión recuperada' : 'Ya no se puede deshacer el reinicio.')
+  if (isRestored) data.invalidate({ reset: true })
 }
 
 // Agrupar respuestas que llegan juntas en un único repintado del navegador.
@@ -514,6 +540,7 @@ function render() {
   root.querySelector('[data-action="reset"]').disabled = boss
   root.querySelector('[data-action="pause"]').disabled = boss || typeof paused !== 'boolean'
   root.querySelector('[data-action="copy"]').disabled = !roster().length
+  node('reset-label').textContent = resetAt === null ? 'Reiniciar' : 'Deshacer'
   node('pause-label').textContent = paused ? 'Reanudar' : 'Pausar'
   root.querySelector('[data-action="pause"] [data-icon]').innerHTML = icon(
     paused ? 'play' : 'pause'
@@ -891,8 +918,13 @@ async function handleClick(event) {
         data.invalidate({ reset: true })
         break
       case 'reset':
+        if (resetAt !== null) {
+          await undoReset()
+          break
+        }
         if (data.read('paused')) api.sendUnpause()
         api.sendReset()
+        offerUndo()
         data.invalidate({ reset: true })
         break
       case 'copy':
@@ -1024,6 +1056,7 @@ window.addEventListener('beforeunload', releaseResources)
 
 function releaseResources() {
   clearTimeout(noticeTimer)
+  clearTimeout(undoTimer)
   graphObserver.disconnect()
   data.dispose()
 }

@@ -1,3 +1,9 @@
+/** Lo necesario para continuar una cuenta que se había puesto a cero */
+export interface SavedTiming{
+    startingTime:number;
+    totalTimePaused:number;
+}
+
 export class ProgramTime{
     private static instance:ProgramTime;
 
@@ -43,6 +49,23 @@ export class ProgramTime{
         if(!this.programStarted) return 0;
         const now = this.paused ? this.pausedAt : performance.now();
         return (now - this.startingTime) - this.totalTimePaused;
+    }
+
+    /**
+     * @returns La cuenta en curso, sin una pausa a medias
+     */
+    saveTiming():SavedTiming{
+        this.unpause();
+        return { startingTime: this.startingTime, totalTimePaused: this.totalTimePaused };
+    }
+
+    /**
+     * Continúa una cuenta anterior. Las pausas posteriores a guardarla tampoco cuentan
+     * @param savedTiming La cuenta anterior
+     */
+    restoreTiming({ startingTime, totalTimePaused }:SavedTiming):void{
+        this.startingTime = startingTime;
+        this.totalTimePaused += totalTimePaused;
     }
 
     /**

@@ -7,7 +7,8 @@ import { ItemEntity } from "../models/entities/ItemEntity";
 import { Mob } from "../models/entities/Mob";
 import { Player } from "../models/entities/Player";
 import { RawPlayer } from "../models/entities/RawPlayer";
-import { ProgramTime } from "../models/ProgramTime";
+import { ProgramTime, type SavedTiming } from "../models/ProgramTime";
+import { Encounter } from "../models/combat/Encounter";
 import { ZoneVisit } from "../models/zone/ZoneVisit";
 import { app } from "electron";
 import path from "node:path";
@@ -22,6 +23,18 @@ import { ZoneController } from "./ZoneController";
 
 /** Carpeta de los registros de las mazmorras, dentro de la de datos de la aplicación */
 const RECORDS_FOLDER_NAME = "mazmorras";
+
+/** Cuánto tiempo se puede deshacer un reinicio */
+const UNDO_RESTART_MS = 10000;
+
+/** La sesión que había antes de un reinicio */
+interface PreviousSession{
+    restartedAt:number;
+    encounter:Encounter;
+    fame:number;
+    crediFame:number;
+    timing:SavedTiming;
+}
 
 /** Quién es un jugador, sin depender del mapa en el que esté */
 export interface PlayerIdentity{
@@ -51,6 +64,7 @@ export class SessionController{
     );
     public readonly loot:LootController = new LootController(this.zones, this.changes);
     private readonly programTime:ProgramTime = ProgramTime.getInstance();
+    private previousSession:PreviousSession|undefined;
 
     /**
      * Coloca al jugador local en un mapa. La sesión empieza la primera vez
@@ -366,14 +380,41 @@ export class SessionController{
     }
 
     /**
-     * Empieza la sesión de cero. Si había un boss activo, antes lo guarda en el historial, que se conserva
+     * Empieza la sesión de cero. Si había un boss activo, antes lo guarda en el historial, que se conserva. Durante unos
+     * segundos se puede deshacer con {@link undoRestart}
      */
     public restart():void{
         this.encounters.finishBoss(this.programTime.elapsedTime());
-        this.encounters.restartSession();
+        this.previousSession = {
+            restartedAt: performance.now(),
+            encounter: this.encounters.restartSession(),
+            fame: this.statistics.totalFame,
+            crediFame: this.statistics.totalCrediFame,
+            timing: this.programTime.saveTiming(),
+        };
         this.statistics.restart();
         this.party.clearRecentHealth();
         this.programTime.resetTimings();
+    }
+
+    /**
+     * Recupera la sesión anterior al último reinicio y descarta lo ocurrido después. Con un boss activo no es posible, pues sus
+     * tiempos pertenecen al reloj nuevo
+     * @returns true si se ha recuperado
+     */
+    public undoRestart():boolean{
+        const previousSession:PreviousSession|undefined = this.previousSession;
+        if(previousSession == undefined || this.encounters.isBossActive()) return false;
+        if(performance.now() - previousSession.restartedAt > UNDO_RESTART_MS) return false;
+
+        this.previousSession = undefined;
+        this.statistics.totalFame = previousSession.fame;
+        this.statistics.totalCrediFame = previousSession.crediFame;
+        this.party.clearRecentHealth();
+        this.programTime.restoreTiming(previousSession.timing);
+        this.encounters.restoreSession(previousSession.encounter);
+        this.changes.registerSessionChange("time", "fame", "creditFame");
+        return true;
     }
 
     private getCurrentMap():string{
