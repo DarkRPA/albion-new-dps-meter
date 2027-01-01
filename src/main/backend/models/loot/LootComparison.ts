@@ -6,6 +6,8 @@ export interface GuildTab{
     items:Array<LootItem>;
 }
 
+/** Tiempo durante el que un mismo ID, en un mapa abierto, se considera el mismo cofre */
+const SAME_CHEST_MAXIMUM_MS = 30 * 60 * 1000;
 const STATUS_ORDER:Readonly<Record<LootStatus, number>> = { missing: 0, pending: 1, present: 2 };
 
 /** Un objeto agrupado y la última vez que se vio en un cofre */
@@ -61,38 +63,62 @@ function findStatus(item:LootCheckItem, lastSeenAt:number, reading:GuildTabReadi
     return reading.unknownItems > 0 ? "pending" : "missing";
 }
 
+/**
+ * @param check Una comprobación
+ * @returns true si está en la pestaña todo lo que se ha visto. Si sobra algo, puede ser de otra zona y no se puede asegurar
+ */
+export function isEverythingDeposited({ guildTab, missingItems, pendingItems, hasSurplus }:LootCheck):boolean{
+    return guildTab != undefined && missingItems == 0 && pendingItems == 0 && !hasSurplus;
+}
+
 /** Un cofre y el registro al que pertenece */
 interface LocatedChest{
-    recordId:string;
+    record:ZoneRecord;
     chest:ChestRecord;
 }
 
 /**
- * Reúne los cofres de varias zonas. Si la aplicación se cerró a mitad de una mazmorra, sus dos registros pueden tener el mismo
- * cofre: solo cuenta la primera vez que se vio, que es cuando estaba más lleno
+ * Reúne los cofres de varias zonas. Un cofre puede estar en dos registros si el jugador local salió y volvió, o si la
+ * aplicación se cerró a mitad: solo cuenta la mejor de las veces que se vio
  * @param records Las zonas
  */
 function collectChests(records:Array<ZoneRecord>):Array<LocatedChest>{
     const chests:Array<LocatedChest> = [];
-    const firstChests:Map<string, LocatedChest> = new Map();
     for(const record of records){
         for(const chest of record.chests){
-            const locatedChest:LocatedChest = { recordId: record.id, chest };
-            const firstChest:LocatedChest|undefined = chest.instanceKey == undefined ? undefined : firstChests.get(chest.instanceKey);
-            if(firstChest == undefined){
-                chests.push(locatedChest);
-                if(chest.instanceKey != undefined) firstChests.set(chest.instanceKey, locatedChest);
-            }else if(getReadTime(chest) < getReadTime(firstChest.chest)){
-                Object.assign(firstChest, locatedChest);
-            }
+            const newChest:LocatedChest = { record, chest };
+            const knownChest:LocatedChest|undefined = findSameChest(chests, newChest);
+            if(knownChest == undefined) chests.push(newChest);
+            else if(isBetterReading(chest, knownChest.chest)) Object.assign(knownChest, newChest);
         }
     }
     return chests;
 }
 
-/** Un cofre cuyo contenido no se ha visto queda detrás de cualquiera que sí */
-function getReadTime(chest:ChestRecord):number{
-    return chest.items == undefined ? Infinity : chest.readAt ?? 0;
+function findSameChest(chests:Array<LocatedChest>, searchedChest:LocatedChest):LocatedChest|undefined{
+    for(const candidate of chests){
+        if(candidate.record != searchedChest.record && isSameChest(candidate, searchedChest)) return candidate;
+    }
+    return undefined;
+}
+
+/** En una instancia, el ID de un cofre no se repite. En los demás mapas solo es fiable durante un rato */
+function isSameChest(first:LocatedChest, second:LocatedChest):boolean{
+    if(first.chest.chestKey == undefined || first.chest.chestKey != second.chest.chestKey) return false;
+    if(first.record.kind != "openWorld" && first.record.kind != "staticDungeon") return true;
+    return Math.abs(getSeenTime(first) - getSeenTime(second)) < SAME_CHEST_MAXIMUM_MS;
+}
+
+function getSeenTime({ record, chest }:LocatedChest):number{
+    return chest.readAt ?? record.startedAt;
+}
+
+/** Es mejor haber visto el contenido, haber identificado más objetos y haberlo visto antes, cuando estaba más lleno */
+function isBetterReading(newChest:ChestRecord, knownChest:ChestRecord):boolean{
+    if(newChest.items == undefined) return false;
+    if(knownChest.items == undefined) return true;
+    if(newChest.unknownItems != knownChest.unknownItems) return newChest.unknownItems < knownChest.unknownItems;
+    return (newChest.readAt ?? 0) < (knownChest.readAt ?? 0);
 }
 
 /** Dos objetos son el mismo si coinciden el tipo, que incluye el encantamiento, y la calidad */
@@ -108,7 +134,7 @@ function groupLootedItems(chests:Array<LocatedChest>):Map<string, LootedItem>{
     return groupedItems;
 }
 
-function addChestItems(groupedItems:Map<string, LootedItem>, { recordId, chest }:LocatedChest):void{
+function addChestItems(groupedItems:Map<string, LootedItem>, { record, chest }:LocatedChest):void{
     for(const item of chest.items ?? []){
         const key:string = createItemKey(item);
         const groupedItem:LootedItem = groupedItems.get(key)
@@ -117,8 +143,8 @@ function addChestItems(groupedItems:Map<string, LootedItem>, { recordId, chest }
         groupedItem.lastSeenAt = Math.max(groupedItem.lastSeenAt, chest.readAt ?? 0);
 
         const lastSource = groupedItem.sources.at(-1);
-        const isSameChest:boolean = lastSource?.recordId == recordId && lastSource.chestNumber == chest.number;
-        if(!isSameChest) groupedItem.sources.push({ recordId, chestNumber: chest.number, rarity: chest.rarity });
+        const isSameChest:boolean = lastSource?.recordId == record.id && lastSource.chestNumber == chest.number;
+        if(!isSameChest) groupedItem.sources.push({ recordId: record.id, chestNumber: chest.number, rarity: chest.rarity });
         groupedItems.set(key, groupedItem);
     }
 }

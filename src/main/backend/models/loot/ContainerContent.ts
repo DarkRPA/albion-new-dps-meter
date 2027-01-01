@@ -23,6 +23,10 @@ export class ContainerContent{
         return this.items.size == 0;
     }
 
+    public hasItem(worldId:number):boolean{
+        return this.items.has(worldId);
+    }
+
     /**
      * @returns Los ID's de mundo de los objetos que aún no se conocen
      */

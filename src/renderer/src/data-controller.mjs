@@ -94,12 +94,9 @@ export function createCombatDataController(
   }
 
   function getSelectedLootZones() {
-    const zones = resources.get('lootZones')?.value ?? []
     const selectedIds = []
-    for (let i = 0; i < zones.length; i++) {
-      // Todo lo de esta sesión se suele depositar junto. Sin nada de hoy, se propone la zona más reciente.
-      const isProposed = zones[i].isFromThisSession || (i === 0 && !zones[0].isFromThisSession)
-      if (ui.lootZoneChoices[zones[i].id] ?? isProposed) selectedIds.push(zones[i].id)
+    for (const { id, isProposed } of resources.get('lootZones')?.value ?? []) {
+      if (ui.lootZoneChoices[id] ?? isProposed) selectedIds.push(id)
     }
     return selectedIds
   }

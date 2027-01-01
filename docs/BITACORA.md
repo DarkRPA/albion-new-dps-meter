@@ -90,14 +90,27 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - **Sin mapa de la mazmorra** (decisión del usuario).
 - El botín se compara solo con la última pestaña abierta del gremio, sin descontar lo que hubiera: está vacía antes de depositar
   (decisión del usuario). Las bolsas de plata (`_SILVERBAG_`) se ignoran por completo.
+- El rojo y el verde solo se usan cuando son seguros. Un objeto queda "Sin comprobar" si la pestaña se leyó antes de abrir el cofre
+  o si tiene objetos sin identificar, y "Está todo" solo aparece si se ha visto el contenido de todos los cofres abiertos.
+- En Botín se proponen las zonas de las últimas 12 h sin comprobar (`LootProposal`). Una zona queda comprobada cuando se ve que todo
+  está y no sobra nada, así no vuelve a salir en rojo al vaciar la pestaña. Si sí faltaba algo, el usuario debe quitarla a mano.
+- Cada viaje a un mapa abierto es un registro distinto: sus ID's de cofre pueden repetirse. Durante 30 min, el mismo ID es el mismo cofre.
+- La curación se exporta en positivo en las mazmorras; `bosses.json` conserva el signo negativo de main.
 - El contenido de un cofre es el de la primera vez que se ve. Lo que otro saque antes no queda registrado.
 - Otro mapa del mismo tipo es otro piso solo en aleatorias, expediciones y Abyssal Depths; en las demás es otra mazmorra.
-- Volver a una mazmorra la reabre, salvo que se haya cerrado la aplicación: entonces empieza otro registro.
+- Volver a una mazmorra la reabre, salvo que se haya cerrado la aplicación: entonces empieza otro registro. Un cofre que
+  aparezca en los dos solo cuenta una vez al comparar (`chestKey`).
 - Muertes: una por caída. Dos avisos en menos de 10 s de sesión cuentan como la misma (`DEATH_GROUPING_TIME_MS`, en `EncounterController`).
 - Tabla de habilidades: daño o curación según la métrica elegida. La curación sigue siendo negativa en `main`.
 - El DPS de un pull se reparte en 4 s como mínimo, también mientras el pull sigue abierto.
 - Los miembros de la party se identifican por GUID y después por nombre. El ID de mundo cambia en cada mapa.
 - En el código no se usan funciones lambda (`AGENTS.md`).
+
+## Ver la interfaz sin pantalla
+
+- Electron se abre sin pantalla con `--ozone-platform=headless` y ventanas con `offscreen: true`, y `capturePage` guarda la imagen.
+  Hay que apuntar `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` y `XDG_RUNTIME_DIR` a una carpeta con escritura, o se queda colgado.
+- Acelerar `performance.now` y `setTimeout` desde un script externo permite reproducir una grabación larga en segundos.
 
 ## Comandos
 

@@ -14,7 +14,7 @@ import type {
   Unsubscribe,
   UpdateStatus,
 } from "./combat.types";
-import type { LootCheck, ZoneDetail, ZoneSummary } from "./dungeon.types";
+import type { LootCheck, LootZoneSummary, ZoneDetail, ZoneSummary } from "./dungeon.types";
 
 interface NoticeListener<T> {
   (data: T): void;
@@ -136,8 +136,8 @@ export const mainApi = {
   getDungeons(): Promise<ZoneSummary[]> {
     return ipcRenderer.invoke("get-dungeons");
   },
-  /** Zonas en las que se ha visto el contenido de algún cofre, sean o no mazmorras. */
-  getLootZones(): Promise<ZoneSummary[]> {
+  /** Zonas con botín, sean o no mazmorras. */
+  getLootZones(): Promise<LootZoneSummary[]> {
     return ipcRenderer.invoke("get-loot-zones");
   },
   getZoneDetail(recordId: string): Promise<ZoneDetail | undefined> {

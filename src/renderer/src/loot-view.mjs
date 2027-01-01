@@ -19,7 +19,7 @@ export function lootHtml(zones, selectedIds, details, check, checkPlaceholder) {
   if (!selectedIds.length) {
     return `${zonePicker(zones, selectedIds)}<p class="skills-empty">Elige al menos una zona.</p>`
   }
-  const checkHtml = check ? checkSection(check, details) : checkPlaceholder
+  const checkHtml = check ? checkSection(check, details, zones, selectedIds) : checkPlaceholder
   return `${zonePicker(zones, selectedIds)}${checkHtml}${chestSections(details)}`
 }
 
@@ -27,12 +27,12 @@ function zonePicker(zones, selectedIds) {
   let buttons = ''
   for (const zone of zones) {
     const isSelected = selectedIds.includes(zone.id)
-    buttons += `<button class="tool${isSelected ? ' active' : ''}" data-loot-zone="${esc(zone.id)}" aria-pressed="${isSelected}">${isSelected ? '✓ ' : ''}${esc(zoneTitle(zone))} <span class="muted">${esc(zoneDate(zone))}</span></button>`
+    buttons += `<button class="tool${isSelected ? ' active' : ''}" data-loot-zone="${esc(zone.id)}" aria-pressed="${isSelected}">${isSelected ? '✓ ' : ''}${esc(zoneTitle(zone))} <span class="muted">${esc(zoneDate(zone))}${zone.isChecked ? ' · comprobada' : ''}</span></button>`
   }
   return `<div class="zone-picker" role="group" aria-label="Zonas cuyo botín se comprueba">${buttons}</div>`
 }
 
-function checkSection(check, details) {
+function checkSection(check, details, zones, selectedIds) {
   let rows = ''
   for (const item of check.items) {
     rows += checkRow(item, details)
@@ -40,19 +40,25 @@ function checkSection(check, details) {
   const table = rows
     ? `<div class="table-scroll"><table class="loot-table" aria-label="Comprobación del botín"><thead><tr><th>ESTADO</th><th>OBJETO</th><th>EN EL GREMIO</th><th title="De lo que falta o, si está todo, del total">VALOR</th><th>SALIÓ EN</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<p class="skills-empty">Estos cofres no tenían objetos que registrar.</p>'
-  return `${guildTabNotice(check, details)}${table}`
+  return `${guildTabNotice(check, zones, selectedIds)}${table}`
 }
 
-function guildTabNotice(check, details) {
+function guildTabNotice(check, zones, selectedIds) {
   const { guildTab } = check
   if (!guildTab) {
     return '<p class="guild-tab">Abre en el cofre del gremio la pestaña donde se ha depositado el botín. La comprobación es automática.</p>'
   }
   const readTime = new Date(guildTab.readAt).toLocaleTimeString('es-ES', { timeStyle: 'short' })
   const { text, color, status } = checkVerdict(check)
-  const scope = details.length === 1 ? zoneTitle(details[0]) : `${details.length} zonas`
+  let scope = `${selectedIds.length} zonas`
+  let forgottenZones = 0
+  for (const zone of zones) {
+    const isSelected = selectedIds.includes(zone.id)
+    if (isSelected && selectedIds.length === 1) scope = zoneTitle(zone)
+    if (!isSelected && zone.isAwaitingCheck) forgottenZones++
+  }
   let warnings = ''
-  for (const warning of checkWarnings(check)) {
+  for (const warning of checkWarnings(check, forgottenZones)) {
     warnings += `<li>${esc(warning)}</li>`
   }
   return `<div class="guild-tab ${status}"><p><b class="${color}">${esc(text)}</b> · ${esc(scope)} · Pestaña «${esc(guildTab.name)}», leída a las ${readTime}. <span class="muted">Si se deposita algo más, vuelve a abrirla.</span></p>${warnings ? `<ul>${warnings}</ul>` : ''}</div>`
@@ -69,8 +75,12 @@ export function checkVerdict({ items, missingItems, pendingItems, unseenChests, 
   return { text: 'Está todo', color: 'green', status: 'present' }
 }
 
-function checkWarnings({ guildTab, pendingItems, unseenChests, unknownItems, hasSurplus }) {
+function checkWarnings({ guildTab, pendingItems, unseenChests, unknownItems, hasSurplus }, forgottenZones) {
   const warnings = []
+  if (forgottenZones) {
+    const zones = forgottenZones === 1 ? '1 zona reciente' : `${forgottenZones} zonas recientes`
+    warnings.push(`No has elegido ${zones} con botín sin comprobar.`)
+  }
   if (guildTab.unknownItems) {
     warnings.push(`La pestaña tiene ${unidentifiedItems(guildTab.unknownItems)}. Vuelve a abrirla.`)
   } else if (pendingItems) {
@@ -94,7 +104,7 @@ function checkRow(item, details) {
   const missingQuantity = quantity - foundQuantity
   const valuedQuantity = status === 'missing' ? missingQuantity : quantity
   const value = estimatedValue ? fmt(estimatedValue * valuedQuantity) : '—'
-  const missingText = status === 'missing' ? `<small class="red">Faltan ${exact(missingQuantity)}</small>` : ''
+  const missingText = status === 'missing' ? `<small class="red">${missingQuantity === 1 ? 'Falta' : 'Faltan'} ${exact(missingQuantity)}</small>` : ''
   return `<tr class="${status}"><td><span class="item-status">${statusLabels[status]}</span></td><td><div class="item-cell">${itemImage(item)}<span class="item-name">${esc(itemLabel(item))}</span></div></td><td>${quantityText}${missingText}</td><td>${value}</td><td>${esc(describeSources(sources, details))}</td></tr>`
 }
 

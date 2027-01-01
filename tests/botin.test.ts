@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION } from '../src/main/backend/session'
-import type { LootCheck, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
+import type { LootCheck, LootZoneSummary, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
 import {
   AVALONIAN_ROAD,
   emitEvent,
@@ -53,7 +53,7 @@ function openGuildTab(items: Array<TestItem>, tabGuid: string = LOOT_TAB): void 
   openContainer(VAULT_ID, depositedItems, tabGuid)
 }
 
-function getZones(): Array<ZoneSummary> {
+function getZones(): Array<LootZoneSummary> {
   return invokeChannel('get-loot-zones')
 }
 
@@ -110,7 +110,7 @@ describe('Contenido de los cofres', function () {
 
   it('espera al contenido si la primera vez llega vacío', function () {
     lootChest([])
-    expect(getZones()).toEqual([])
+    expect(getZones()[0].readChests).toBe(0)
     lootChest([RUNES])
     expect(getChests()[0].items).toHaveLength(1)
   })
@@ -287,5 +287,97 @@ describe('Fiabilidad de la comprobación', function () {
     lootChest([STAFF])
     expect(getZones()).toHaveLength(2)
     expect(checkAll().items[0].quantity).toBe(1)
+  })
+})
+
+describe('Zonas que se proponen para comprobar', function () {
+  const HOUR: number = 60 * 60 * 1000
+  const SECOND_DUNGEON = '@RANDOMDUNGEON@99999999-9999-9999-9999-999999999999'
+
+  /** Lo que se ve al abrir la pantalla Botín sin tocar nada */
+  function checkProposed(): LootCheck {
+    const ids: Array<string> = []
+    for (const zone of getZones()) {
+      if (zone.isProposed) ids.push(zone.id)
+    }
+    return invokeChannel('get-loot-check', ids)
+  }
+
+  it('una zona ya comprobada no vuelve a salir en rojo al vaciar la pestaña', function () {
+    lootChest([STAFF])
+    openGuildTab([STAFF])
+    expect(checkProposed()).toMatchObject({ missingItems: 0, pendingItems: 0 })
+    expect(getZones()[0]).toMatchObject({ isChecked: true, isProposed: true })
+
+    advanceDate(1000)
+    joinMap(SECOND_DUNGEON)
+    lootChest([RUNES])
+    openGuildTab([RUNES])
+    expect(checkProposed()).toMatchObject({ missingItems: 0, items: [{ itemId: RUNE_ITEM_ID }] })
+  })
+
+  it('el botín sin comprobar se sigue proponiendo al reabrir la aplicación', function () {
+    lootChest([STAFF])
+    SESSION.zones.reload()
+    joinMap(SECOND_DUNGEON)
+    lootChest([RUNES])
+    openGuildTab([RUNES])
+    expect(checkProposed()).toMatchObject({ missingItems: 1, items: [{ itemId: STAFF_ITEM_ID }, {}] })
+  })
+
+  it('recuerda en disco que una zona está comprobada', function () {
+    lootChest([STAFF])
+    openGuildTab([STAFF])
+    checkProposed()
+    SESSION.zones.reload()
+    expect(getZones()[0].isChecked).toBe(true)
+  })
+
+  it('no da por comprobada una zona si falta o sobra algo', function () {
+    lootChest([RUNES])
+    openGuildTab([])
+    checkProposed()
+    expect(getZones()[0].isChecked).toBe(false)
+    openGuildTab([{ ...RUNES, quantity: 99 }])
+    checkProposed()
+    expect(getZones()[0].isChecked).toBe(false)
+  })
+
+  it('deja de proponer lo que lleva más de 12 horas sin comprobarse si hay algo más nuevo', function () {
+    lootChest([STAFF])
+    advanceDate(13 * HOUR)
+    joinMap(OPEN_WORLD_MAP)
+    joinMap(SECOND_DUNGEON)
+    lootChest([RUNES])
+    expect(checkProposed().items).toHaveLength(1)
+  })
+
+  it('cuenta una vez el cofre de un mapa abierto al que se vuelve enseguida, y dos si es al cabo de horas', function () {
+    joinMap(AVALONIAN_ROAD)
+    lootChest([STAFF])
+    joinMap(OPEN_WORLD_MAP)
+    joinMap(AVALONIAN_ROAD)
+    lootChest([STAFF])
+    expect(checkAll().items[0].quantity).toBe(1)
+
+    advanceDate(2 * HOUR)
+    joinMap(OPEN_WORLD_MAP)
+    joinMap(AVALONIAN_ROAD)
+    lootChest([STAFF])
+    expect(checkAll().items[0].quantity).toBe(2)
+  })
+
+  it('un montón retirado de la pestaña deja de actualizarla', function () {
+    lootChest([RUNES])
+    openGuildTab([{ ...RUNES, quantity: 7 }])
+    emitEvent(Events.InventoryDeleteItem, { objectId: 1001 })
+    showItems([{ ...RUNES, worldId: 1001 }])
+    expect(checkAll().items[0]).toMatchObject({ status: 'missing', foundQuantity: 7 })
+  })
+
+  it('incluye la mazmorra en la que otro ha abierto el único cofre', function () {
+    showChest(CHEST_ID, 3)
+    emitEvent(Events.UpdateLootChest, { objectId: CHEST_ID, state: 7 })
+    expect(getZones()).toHaveLength(1)
   })
 })

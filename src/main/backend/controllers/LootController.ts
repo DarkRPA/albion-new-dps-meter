@@ -2,7 +2,8 @@ import type { ChestRarity, LootCheck, LootItem, ZoneRecord } from "../../../prel
 import { Item } from "../models/inventory/Item";
 import { ContainerContent } from "../models/loot/ContainerContent";
 import { LootChest } from "../models/loot/LootChest";
-import { compareLoot } from "../models/loot/LootComparison";
+import { compareLoot, isEverythingDeposited } from "../models/loot/LootComparison";
+import { isLootChecked } from "../models/loot/LootProposal";
 import { ZoneVisit } from "../models/zone/ZoneVisit";
 import { ChangeController } from "./ChangeController";
 import { ZoneController } from "./ZoneController";
@@ -159,10 +160,37 @@ export class LootController{
             if(recordIds.includes(record.id)) selectedRecords.push(record);
         }
 
+        const check:LootCheck = this.compareWithGuildTab(selectedRecords);
+        if(isEverythingDeposited(check)) this.markAsChecked(selectedRecords);
+        return check;
+    }
+
+    /**
+     * Da por comprobadas unas zonas, para no volver a proponerlas cuando se vacíe la pestaña
+     * @param records Las zonas cuyo botín estaba en el gremio
+     */
+    private markAsChecked(records:Array<ZoneRecord>):void{
+        const checkedAt:number = Date.now();
+        for(const record of records){
+            if(isLootChecked(record)) continue;
+            this.zones.markAsChecked(record.id, checkedAt);
+            this.changes.registerSessionChange("loot");
+        }
+    }
+
+    private compareWithGuildTab(selectedRecords:Array<ZoneRecord>):LootCheck{
         if(this.lastGuildTab == undefined) return compareLoot(selectedRecords, undefined);
         const { name, readAt, content } = this.lastGuildTab;
         const unknownItems:number = content.getUnknownWorldIds().length;
         return compareLoot(selectedRecords, { reading: { name, readAt, unknownItems }, items: content.getItems() });
+    }
+
+    /**
+     * Si alguien retira un montón de la pestaña, lo que le ocurra después ya no dice nada de ella
+     * @param worldId El ID de mundo del objeto retirado
+     */
+    public removeItem(worldId:number):void{
+        if(this.nearbyGuildContent?.hasItem(worldId)) this.nearbyGuildContent = undefined;
     }
 
     /** Olvida la pestaña del gremio, igual que al abrir la aplicación */

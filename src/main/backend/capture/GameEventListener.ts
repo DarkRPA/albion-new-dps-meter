@@ -74,6 +74,7 @@ export class GameEventListener {
     source.onEvent(Events.NewLootChest, onNewLootChest);
     source.onEvent(Events.UpdateLootChest, onLootChestUpdated);
     source.onEvent(Events.AttachItemContainer, onContainerOpened);
+    source.onEvent(Events.InventoryDeleteItem, onItemRemoved);
     source.onEvent(Events.GuildVaultInfo, onGuildVaultInfo);
     source.onEvent(Events.NewEquipmentItem, onNewItem);
     source.onEvent(Events.NewSimpleItem, onNewItem);
@@ -396,6 +397,11 @@ function onLootChestUpdated(event: AlbionEvent<typeof Events.UpdateLootChest>): 
 function onContainerOpened(event: AlbionEvent<typeof Events.AttachItemContainer>): void {
   const { objectId, privateContainerGuid, slotObjectIds } = event.properties;
   SESSION.loot.openContainer(objectId, privateContainerGuid, slotObjectIds ?? []);
+}
+
+function onItemRemoved(event: AlbionEvent<typeof Events.InventoryDeleteItem>): void {
+  const { objectId } = event.properties;
+  if (objectId != undefined) SESSION.loot.removeItem(objectId);
 }
 
 function onGuildVaultInfo(event: AlbionEvent<typeof Events.GuildVaultInfo>): void {

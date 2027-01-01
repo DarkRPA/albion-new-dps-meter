@@ -42,8 +42,8 @@ export interface ChestRecord {
   unknownItems: number;
   /** Fecha en la que se vio el contenido, en milisegundos desde 1970. */
   readAt?: number;
-  /** Solo en las zonas con instancia propia: identifica el cofre aunque aparezca en dos registros. */
-  instanceKey?: string;
+  /** Mapa e ID del cofre, para reconocerlo si aparece en dos registros. */
+  chestKey: string;
 }
 
 export type ZoneEventType =
@@ -85,6 +85,8 @@ export interface ZoneRecord {
   players: BossPlayer[];
   events: ZoneEvent[];
   chests: ChestRecord[];
+  /** Fecha en la que se comprobó que su botín estaba en el gremio, en milisegundos desde 1970. */
+  checkedAt?: number;
 }
 
 export interface LootValue {
@@ -94,15 +96,21 @@ export interface LootValue {
   unvaluedItems: number;
 }
 export interface ZoneSummary
-  extends Omit<ZoneRecord, "players" | "events" | "chests"> {
+  extends Omit<ZoneRecord, "players" | "events" | "chests" | "checkedAt"> {
   totalChests: number;
   openedChests: number;
   /** Cofres cuyo contenido se ha visto. */
   readChests: number;
   chestsByRarity: Record<ChestRarity, number>;
   value: LootValue;
-  /** Si la visita es posterior a la apertura de la aplicación. */
-  isFromThisSession: boolean;
+}
+export interface LootZoneSummary extends ZoneSummary {
+  /** Si ya se comprobó que su botín estaba en el gremio. */
+  isChecked: boolean;
+  /** Si es reciente y su botín aún no se ha comprobado. */
+  isAwaitingCheck: boolean;
+  /** Si conviene comprobarla ahora. */
+  isProposed: boolean;
 }
 export interface ZoneDetail extends ZoneRecord {
   value: LootValue;

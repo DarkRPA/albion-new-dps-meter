@@ -33,6 +33,7 @@ export class ZoneVisit{
     private crediFame:number = 0;
     private previousStaysMs:number = 0;
     private enteredAt:number|undefined;
+    private checkedAt:number|undefined;
 
     /**
      * @param id El identificador del registro
@@ -162,8 +163,7 @@ export class ZoneVisit{
         if(knownChest != undefined) return knownChest;
 
         const chestKey:string = this.createChestKey(worldId);
-        const instanceKey:string|undefined = this.zone.isInstance() ? chestKey : undefined;
-        const newChest:LootChest = new LootChest(this.chests.size + 1, uniqueName, rarity, instanceKey);
+        const newChest:LootChest = new LootChest(this.chests.size + 1, uniqueName, rarity, chestKey);
         this.chests.set(chestKey, newChest);
         if(this.mode == "unknown") this.mode = findMode(uniqueName);
         return newChest;
@@ -201,6 +201,14 @@ export class ZoneVisit{
         return false;
     }
 
+    /**
+     * Anota que su botín estaba en el cofre del gremio
+     * @param checkedAt La fecha de la comprobación, en milisegundos desde 1970
+     */
+    public markAsChecked(checkedAt:number):void{
+        this.checkedAt = checkedAt;
+    }
+
     public createRecord():ZoneRecord{
         const chests:Array<ChestRecord> = [];
         for(const chest of this.chests.values()){
@@ -222,6 +230,7 @@ export class ZoneVisit{
             players,
             events: [...this.events],
             chests,
+            checkedAt: this.checkedAt,
         };
     }
 }

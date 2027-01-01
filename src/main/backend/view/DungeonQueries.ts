@@ -1,6 +1,7 @@
 import type { IpcMainInvokeEvent } from "electron";
-import type { ChestRarity, LootCheck, ZoneDetail, ZoneRecord, ZoneSummary } from "../../../preload/dungeon.types";
+import type { ChestRarity, LootCheck, LootZoneSummary, ZoneDetail, ZoneRecord, ZoneSummary } from "../../../preload/dungeon.types";
 import { calculateLootValue } from "../models/loot/LootComparison";
+import { isAwaitingCheck, isLootChecked, proposeZones } from "../models/loot/LootProposal";
 import { SESSION } from "../session";
 
 /* Consultas de la interfaz sobre las mazmorras y el botín. Ninguna modifica nada */
@@ -17,13 +18,25 @@ export function getDungeons():Array<ZoneSummary>{
 }
 
 /**
- * @returns Los resúmenes de las mazmorras y demás zonas en las que se ha visto el contenido de algún cofre
+ * @returns Los resúmenes de las zonas con botín: aquellas en las que se ha visto algún cofre por dentro y las mazmorras en las
+ * que alguien ha abierto alguno
  */
-export function getLootZones():Array<ZoneSummary>{
-  const summaries:Array<ZoneSummary> = [];
+export function getLootZones():Array<LootZoneSummary>{
+  const lootRecords:Array<ZoneRecord> = [];
   for(const record of SESSION.zones.getRecords()){
-    const summary:ZoneSummary = summarizeRecord(record);
-    if(summary.readChests > 0) summaries.push(summary);
+    const { openedChests, readChests } = summarizeRecord(record);
+    if(readChests > 0 || (record.kind != "openWorld" && openedChests > 0)) lootRecords.push(record);
+  }
+
+  const proposedRecords:Array<ZoneRecord> = proposeZones(lootRecords);
+  const summaries:Array<LootZoneSummary> = [];
+  for(const record of lootRecords){
+    summaries.push({
+      ...summarizeRecord(record),
+      isChecked: isLootChecked(record),
+      isAwaitingCheck: isAwaitingCheck(record),
+      isProposed: proposedRecords.includes(record),
+    });
   }
   return summaries;
 }
@@ -65,7 +78,6 @@ function summarizeRecord(record:ZoneRecord):ZoneSummary{
     readChests,
     chestsByRarity,
     value: calculateLootValue(chests),
-    isFromThisSession: SESSION.zones.isFromThisSession(id),
   };
 }
 

@@ -108,14 +108,21 @@ export class ZoneController{
     }
 
     /**
+     * Anota y guarda que el botín de una zona estaba en el cofre del gremio
      * @param recordId El identificador del registro
-     * @returns true si la visita es posterior a la apertura de la aplicación
+     * @param checkedAt La fecha de la comprobación, en milisegundos desde 1970
      */
-    public isFromThisSession(recordId:string):boolean{
+    public markAsChecked(recordId:string, checkedAt:number):void{
         for(const visit of this.visits){
-            if(visit.id == recordId) return true;
+            if(visit.id != recordId) continue;
+            visit.markAsChecked(checkedAt);
+            this.save(visit);
         }
-        return false;
+        for(const record of this.storedRecords){
+            if(record.id != recordId) continue;
+            record.checkedAt = checkedAt;
+            this.storage.save(record);
+        }
     }
 
     /**

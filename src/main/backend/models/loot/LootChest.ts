@@ -22,9 +22,9 @@ export class LootChest{
      * @param number El orden en el que ha aparecido, desde 1
      * @param uniqueName Su nombre interno
      * @param rarity Su rareza. Si no se conoce, se deduce del nombre
-     * @param instanceKey Lo que lo identifica entre todas las visitas o undefined si su zona no es una instancia propia
+     * @param chestKey Su mapa y su ID, para reconocerlo si aparece en otro registro
      */
-    public constructor(public readonly number:number, private readonly uniqueName:string, private rarity:ChestRarity, private readonly instanceKey:string|undefined){
+    public constructor(public readonly number:number, private readonly uniqueName:string, private rarity:ChestRarity, private readonly chestKey:string){
         if(rarity == "unknown") this.rarity = findRarityInName(uniqueName);
     }
 
@@ -65,7 +65,7 @@ export class LootChest{
             items: this.content?.getItems(),
             unknownItems: this.content?.getUnknownWorldIds().length ?? 0,
             readAt: this.readAt,
-            instanceKey: this.instanceKey,
+            chestKey: this.chestKey,
         };
     }
 }
