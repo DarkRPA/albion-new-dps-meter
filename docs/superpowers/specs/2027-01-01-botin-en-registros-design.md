@@ -1,5 +1,7 @@
 # Botín en Registros, comparación en ventana y recogidas del suelo
 
+> La ventana modal y su tabla se sustituyeron el mismo día por una pantalla solo con iconos. Ver «Cambio: comparación a pantalla completa», al final.
+
 Aprobado por el usuario el 2027-01-01. Sustituye a la pantalla Botín descrita en `2027-01-01-registro-mazmorras-design.md`.
 
 ## Contexto
@@ -88,3 +90,27 @@ Antes de programar: escribir el diseño en `docs/superpowers/specs/2027-01-01-bo
    - Comparación: recogida que falta, calidad distinta, objeto en cofre y suelo a la vez, recogida ajena no exigida, origen que es un cofre.
 4. Abrir la aplicación compilada con `ALBION_REPLAY` y `avaloniana-botin.jsonl`, y capturar a 800×600 y en grande: las dos pestañas, registro abierto, tooltip en los bordes y ventana con robo. Si Electron no abre en el sandbox, cargar la interfaz en un navegador con un `mainApi` simulado.
 5. **Del usuario, en Albion**, con `ALBION_RECORD_DUNGEON=1`: recoger una bolsa del suelo, que lo haga un compañero, y sacar algo de un cofre. Resuelve los dos puntos sin confirmar; hasta entonces, no acusar a nadie basándose solo en el rojo.
+
+## Cambio: comparación a pantalla completa
+
+Aprobado por el usuario el 2027-01-01, tras verla con 282 tipos de objeto: una fila alta por objeto costaba de leer y la columna «Salió en» quedaba cortada.
+
+Decisiones del usuario: pantalla propia dentro de la aplicación, en lugar de la lista; cada objeto, solo icono y cantidad, agrupados por estado; el resto de datos, al pasar el ratón.
+
+```
+[← Volver a registros]  Comparar con el cofre del gremio    [Dar por comprobado]
+┃ Faltan 46 de 282 tipos de objeto · Mazmorra avaloniana · Pestaña «…»
+✗ Falta · 46 tipos            [ico 1][ico 2986]…   borde rojo; número = lo que falta
+Sin comprobar · N tipos       [ico 3]…             borde gris; número = lo que salió
+✓ Está · 236 tipos            [ico 4][ico 12]…     borde verde; número = lo que salió
+
+Tooltip:  Runa del experto (T5)
+          En el gremio: 1200 de 4186 · Faltan 2986
+          Valor de lo que falta: 103,4 k
+          Salió en: Cofres 1, 3, 4 · Suelo: Pepe (74)
+```
+
+- Huecos de 64 px con la cantidad exacta. Los grupos vacíos no se muestran.
+- «Falta» se ordena por el valor de lo que falta, porque el valor ya no está a la vista.
+- Con varios registros elegidos, el tooltip lleva una línea de origen por registro.
+- Al cambiar de sección y volver, la comparación sigue abierta. «Volver a registros» conserva la selección y la posición de la lista.
