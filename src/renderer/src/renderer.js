@@ -160,6 +160,52 @@ async function undoReset() {
   if (isRestored) data.invalidate({ reset: true })
 }
 
+// Acción que espera un segundo clic. Incluye sobre qué actúa, para no confirmarla en otra zona o mazmorra.
+let pendingConfirmation = null
+let confirmationTimer
+const confirmationMs = 5000
+
+function confirmationKey(action, ids) {
+  return JSON.stringify([action, ids])
+}
+
+function isConfirming(action, ids) {
+  return pendingConfirmation?.key === confirmationKey(action, ids)
+}
+
+// Devuelve true con el segundo clic. Con el primero, pide confirmación.
+function confirmAction(action, ids) {
+  if (isConfirming(action, ids)) {
+    if (performance.now() - pendingConfirmation.requestedAt < doubleClickMs) return false
+    clearConfirmation()
+    return true
+  }
+  clearTimeout(confirmationTimer)
+  pendingConfirmation = { key: confirmationKey(action, ids), requestedAt: performance.now() }
+  confirmationTimer = setTimeout(clearConfirmation, confirmationMs)
+  scheduleRender()
+  return false
+}
+
+function clearConfirmation() {
+  clearTimeout(confirmationTimer)
+  pendingConfirmation = null
+  scheduleRender()
+}
+
+async function markLootAsChecked() {
+  const selectedIds = data.getSelectedLootZones()
+  if (!confirmAction('mark-loot-as-checked', selectedIds)) return
+  try {
+    await api.markLootAsChecked(selectedIds)
+    feedback('Botín dado por comprobado')
+    data.invalidate({ areas: ['loot'] })
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido guardar la comprobación.')
+  }
+}
+
 // Agrupar respuestas que llegan juntas en un único repintado del navegador.
 // requestAnimationFrame no es un reloj de sesión ni solicita nuevos datos.
 function scheduleRender() {
@@ -617,7 +663,7 @@ function renderLoot() {
   const checkKey = data.lootCheckKey(selectedIds)
   const check = data.read(checkKey)
   const placeholder = emptyResource(checkKey, 'La comprobación no está disponible.')
-  put('loot-content', lootHtml(zones, selectedIds, details, check, placeholder))
+  put('loot-content', lootHtml(zones, selectedIds, details, check, placeholder, isConfirming('mark-loot-as-checked', selectedIds)))
   // Región fija para los lectores de pantalla: el aviso visible se vuelve a crear en cada cambio.
   const verdict = check?.guildTab ? checkVerdict(check).text : ''
   if (node('loot-status').textContent !== verdict) node('loot-status').textContent = verdict
@@ -863,6 +909,10 @@ async function handleClick(event) {
     data.toggleLootZone(button.dataset.lootZone)
     return
   }
+  if (button.dataset.action === 'mark-loot-as-checked') {
+    await markLootAsChecked()
+    return
+  }
   if (button.dataset.action === 'export-dungeon') {
     await exportDungeon()
     return
@@ -1057,6 +1107,7 @@ window.addEventListener('beforeunload', releaseResources)
 function releaseResources() {
   clearTimeout(noticeTimer)
   clearTimeout(undoTimer)
+  clearTimeout(confirmationTimer)
   graphObserver.disconnect()
   data.dispose()
 }

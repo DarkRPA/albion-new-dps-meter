@@ -9,18 +9,28 @@ import {
   zoneDate,
   zoneTitle
 } from './dungeons-view.mjs'
-import { esc, exact, fmt } from './format.mjs'
+import { confirmButton, esc, exact, fmt } from './format.mjs'
 
 // El estado se lee también en el texto, para no depender de distinguir el rojo del verde.
 const statusLabels = { missing: '✗ Falta', present: '✓ Está', pending: 'Sin comprobar' }
 
 // checkPlaceholder se muestra mientras no haya comprobación: cargando o con un error.
-export function lootHtml(zones, selectedIds, details, check, checkPlaceholder) {
+// isConfirming indica que se espera el segundo clic para dar el botín por comprobado.
+export function lootHtml(zones, selectedIds, details, check, checkPlaceholder, isConfirming) {
   if (!selectedIds.length) {
     return `${zonePicker(zones, selectedIds)}<p class="skills-empty">Elige al menos una zona.</p>`
   }
   const checkHtml = check ? checkSection(check, details, zones, selectedIds) : checkPlaceholder
-  return `${zonePicker(zones, selectedIds)}${checkHtml}${chestSections(details)}`
+  return `${zonePicker(zones, selectedIds)}${checkHtml}${acceptButton(zones, selectedIds, isConfirming)}${chestSections(details)}`
+}
+
+// Si ya se sabe qué ha pasado con lo que falta, evita que la zona se siga proponiendo.
+function acceptButton(zones, selectedIds, isConfirming) {
+  for (const zone of zones) {
+    if (!selectedIds.includes(zone.id) || zone.isChecked) continue
+    return `<div class="record-tools">${confirmButton('mark-loot-as-checked', 'Dar por comprobado', 'Pulsa otra vez para confirmar', isConfirming)}</div>`
+  }
+  return ''
 }
 
 function zonePicker(zones, selectedIds) {

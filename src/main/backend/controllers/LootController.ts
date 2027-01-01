@@ -160,14 +160,26 @@ export class LootController{
      * @param recordIds Los registros cuyos cofres se comprueban
      */
     public checkLoot(recordIds:Array<string>):LootCheck{
-        const selectedRecords:Array<ZoneRecord> = [];
-        for(const record of this.zones.getRecords()){
-            if(recordIds.includes(record.id)) selectedRecords.push(record);
-        }
-
+        const selectedRecords:Array<ZoneRecord> = this.findRecords(recordIds);
         const check:LootCheck = this.compareWithGuildTab(selectedRecords);
         if(isEverythingDeposited(check)) this.markAsChecked(selectedRecords);
         return check;
+    }
+
+    /**
+     * Da por comprobadas unas zonas porque lo decide el usuario, aunque falte algo
+     * @param recordIds Los registros de esas zonas
+     */
+    public acceptLoot(recordIds:Array<string>):void{
+        this.markAsChecked(this.findRecords(recordIds));
+    }
+
+    private findRecords(recordIds:Array<string>):Array<ZoneRecord>{
+        const foundRecords:Array<ZoneRecord> = [];
+        for(const record of this.zones.getRecords()){
+            if(recordIds.includes(record.id)) foundRecords.push(record);
+        }
+        return foundRecords;
     }
 
     /**

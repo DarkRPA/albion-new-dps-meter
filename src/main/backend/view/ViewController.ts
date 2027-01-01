@@ -226,6 +226,7 @@ export class ViewController{
       ipcMain.handle("get-loot-zones", getLootZones);
       ipcMain.handle("get-zone-detail", getZoneDetail);
       ipcMain.handle("get-loot-check", getLootCheck);
+      ipcMain.handle("mark-loot-as-checked", markLootAsChecked);
       ipcMain.handle("export-dungeon", this.exportDungeon.bind(this));
 
       ipcMain.handle("get-config", getConfig);
@@ -269,6 +270,10 @@ function resetSession():void{
  */
 function undoReset():boolean{
   return SESSION.undoRestart();
+}
+
+function markLootAsChecked(_event:IpcMainInvokeEvent, recordIds:Array<string>):void{
+  SESSION.loot.acceptLoot(recordIds);
 }
 
 function changeBossMode(_event:IpcMainEvent, isActive:boolean):void{

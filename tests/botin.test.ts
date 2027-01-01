@@ -333,6 +333,18 @@ describe('Zonas que se proponen para comprobar', function () {
     expect(getZones()[0].isChecked).toBe(true)
   })
 
+  it('el usuario puede dar por comprobada una zona aunque falte algo, también tras reabrir', function () {
+    lootChest([RUNES, STAFF])
+    openGuildTab([RUNES])
+    expect(checkAll().missingItems).toBe(1)
+    expect(getZones()[0].isChecked).toBe(false)
+
+    invokeChannel('mark-loot-as-checked', [getZones()[0].id])
+    expect(getZones()[0]).toMatchObject({ isChecked: true, isAwaitingCheck: false })
+    SESSION.zones.reload()
+    expect(getZones()[0].isChecked).toBe(true)
+  })
+
   it('no da por comprobada una zona si falta o sobra algo', function () {
     lootChest([RUNES])
     openGuildTab([])

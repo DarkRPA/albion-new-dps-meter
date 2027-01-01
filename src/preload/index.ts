@@ -147,6 +147,10 @@ export const mainApi = {
   getLootCheck(recordIds: string[]): Promise<LootCheck> {
     return ipcRenderer.invoke("get-loot-check", recordIds);
   },
+  /** Deja de proponer esas zonas aunque falte algo. */
+  markLootAsChecked(recordIds: string[]): Promise<void> {
+    return ipcRenderer.invoke("mark-loot-as-checked", recordIds);
+  },
   /** Devuelve false si el usuario cancela. */
   exportDungeon(recordId: string): Promise<boolean> {
     return ipcRenderer.invoke("export-dungeon", recordId);

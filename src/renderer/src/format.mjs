@@ -64,3 +64,8 @@ export function png(url, label, placeholder, className = 'player-portrait') {
   }
   return `<span class="${className}"><span class="image-placeholder" aria-hidden="true">${esc(placeholder)}</span>${source ? `<img src="${esc(source)}" alt="${esc(label)}" />` : ''}</span>`
 }
+
+// Botón de una acción que no se puede deshacer: el primer clic pide confirmación y el segundo la ejecuta.
+export function confirmButton(action, label, confirmLabel, isConfirming) {
+  return `<button class="tool${isConfirming ? ' danger' : ''}" data-action="${action}">${esc(isConfirming ? confirmLabel : label)}</button>`
+}

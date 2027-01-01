@@ -1221,3 +1221,5 @@ body {
 }
 #albion-nexus .guild-tab ul { margin: 6px 0 0; padding-left: 18px; color: var(--gold); font-size: 12px; }
 #albion-nexus .loot-table td small { display: block; font-size: 11px; }
+
+#albion-nexus .tool.danger { border-color: var(--red); color: var(--red); background: #321c1c; }
