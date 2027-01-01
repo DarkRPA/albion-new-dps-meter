@@ -156,7 +156,8 @@ export const mainApi = {
   getConfig(): Promise<IConfig> {
     return ipcRenderer.invoke("get-config");
   },
-  updateConfig(config: IConfig): Promise<void> {
+  /** Solo cambia las preferencias indicadas. */
+  updateConfig(config: Partial<IConfig>): Promise<void> {
     return ipcRenderer.invoke("update-config", config);
   },
   /** Ausente si el usuario ha desactivado la comprobación. */

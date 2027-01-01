@@ -1,7 +1,7 @@
 import { app } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { IConfig } from "../models/config/IConfig";
+import type { IConfig, WindowState } from "../models/config/IConfig";
 
 const CONFIG_FILE_NAME = "config.json";
 const DEFAULT_CONFIG:Readonly<IConfig> = { checkForUpdates: true };
@@ -39,11 +39,11 @@ export class ConfigController{
 
     /**
      * Cambia la configuración y la guarda
-     * @param newConfig La configuración completa. Los valores incorrectos se sustituyen por los predeterminados
+     * @param newConfig Las preferencias que cambian, las demás se conservan. Los valores incorrectos se sustituyen por los predeterminados
      * @throws Error si no se puede escribir el archivo
      */
     public updateConfig(newConfig:Partial<IConfig>):void{
-        this.config = this.completeConfig(newConfig);
+        this.config = this.completeConfig({ ...this.config, ...newConfig });
         writeFileSync(this.filePath, JSON.stringify(this.config, null, 2));
     }
 
@@ -61,6 +61,16 @@ export class ConfigController{
         const checkForUpdates:unknown = savedConfig?.checkForUpdates;
         return {
             checkForUpdates: typeof checkForUpdates == "boolean" ? checkForUpdates : DEFAULT_CONFIG.checkForUpdates,
+            window: isWindowState(savedConfig?.window) ? savedConfig.window : undefined,
         };
     }
+}
+
+function isWindowState(value:unknown):value is WindowState{
+    if(typeof value != "object" || value == null) return false;
+    const { x, y, width, height, isMaximized } = value as Partial<WindowState>;
+    for(const measure of [x, y, width, height]){
+        if(!Number.isInteger(measure)) return false;
+    }
+    return typeof isMaximized == "boolean";
 }

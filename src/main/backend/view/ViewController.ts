@@ -1,6 +1,6 @@
-import { BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
 import { writeFile } from "node:fs/promises";
-import type { IpcMainEvent, IpcMainInvokeEvent, RenderProcessGoneDetails } from "electron";
+import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle, RenderProcessGoneDetails } from "electron";
 import path from "path";
 import { APP_VERSION } from "../../version";
 import { ConfigController } from "../controllers/ConfigController";
@@ -32,6 +32,7 @@ import {
 import { createDungeonExport, getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
 import type { CombatDataChanged, UpdateStatus } from "../../../preload/combat.types";
 import type { ZoneDetail } from "../../../preload/dungeon.types";
+import { chooseWindowBounds } from "./WindowPlacement";
 
 /** Cada cuánto se avisa a la interfaz de los datos que han cambiado */
 const CHANGE_NOTICE_INTERVAL_MS = 1000;
@@ -55,13 +56,16 @@ export class ViewController{
     }
 
     private constructor(){
-        this.baseWindow = new BrowserWindow({width: 800, height: 600, webPreferences: {
+        const savedState:IConfig["window"] = getConfig().window;
+        this.baseWindow = new BrowserWindow({...chooseWindowBounds(savedState, readScreenAreas()), webPreferences: {
           contextIsolation: true,
           preload: path.join(__dirname, "../preload/index.js")
         }});
         this.baseWindow.setIcon(path.join(__dirname, "../../resources/icon.png"));
         this.baseWindow.setMenu(null);
+        if(savedState?.isMaximized) this.baseWindow.maximize();
         this.baseWindow.on("ready-to-show", this.showWindow.bind(this));
+        this.baseWindow.on("close", this.saveWindowState.bind(this));
         this.baseWindow.on("restore", this.sendPendingChanges.bind(this));
         this.baseWindow.webContents.on("render-process-gone", this.reloadAfterFailure.bind(this));
         this.baseWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
@@ -73,6 +77,16 @@ export class ViewController{
     private showWindow():void{
       this.baseWindow.show();
       this.baseWindow.title = `Albion New Dps Meter - V${APP_VERSION}`;
+    }
+
+    /** Recuerda dónde estaba la ventana. Un fallo al guardarlo no debe impedir que se cierre */
+    private saveWindowState():void{
+      const { x, y, width, height } = this.baseWindow.getNormalBounds();
+      try{
+        ConfigController.getInstance().updateConfig({ window: { x, y, width, height, isMaximized: this.baseWindow.isMaximized() } });
+      }catch(error){
+        console.error("No se pudo guardar la posición de la ventana:", error);
+      }
     }
 
     /**
@@ -224,6 +238,17 @@ export class ViewController{
       ipcMain.on("reset", resetSession);
       ipcMain.on("boss-mode", changeBossMode);
     }
+}
+
+/**
+ * @returns El área útil de cada monitor
+ */
+function readScreenAreas():Array<Rectangle>{
+  const areas:Array<Rectangle> = [];
+  for(const display of screen.getAllDisplays()){
+    areas.push(display.workArea);
+  }
+  return areas;
 }
 
 function pauseSession():void{

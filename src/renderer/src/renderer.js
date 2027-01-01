@@ -76,7 +76,20 @@ const metrics = {
   }
 }
 
-let metric = 'damage'
+// Preferencias visuales locales. Si no se pueden leer o guardar, solo duran esta sesión.
+const metricStorageKey = 'albion-nexus-metric'
+const advancedStorageKey = 'albion-nexus-advanced'
+
+function readPreference(storageKey) {
+  try { return localStorage.getItem(storageKey) } catch { return null }
+}
+
+function savePreference(storageKey, value) {
+  try { localStorage.setItem(storageKey, value) } catch { /* Preferencia disponible durante esta sesión. */ }
+}
+
+const savedMetric = readPreference(metricStorageKey)
+let metric = Object.hasOwn(metrics, savedMetric) ? savedMetric : 'damage'
 // Muerte cuyo repaso está abierto. Incluye a quién pertenece, para cerrarlo al cambiar de jugador o de boss.
 let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
@@ -845,6 +858,7 @@ async function handleClick(event) {
   }
   if (button.dataset.metric) {
     metric = button.dataset.metric
+    savePreference(metricStorageKey, metric)
     markPressedButton('metric', metric)
     scheduleRender()
     return
@@ -862,6 +876,7 @@ async function handleClick(event) {
     switch (button.dataset.action) {
       case 'advanced':
         data.setAdvanced(!data.getView().advanced)
+        savePreference(advancedStorageKey, data.getView().advanced)
         chooseDefaultPlayer()
         break
       case 'pause':
@@ -997,6 +1012,8 @@ if (!api) {
   node('connection-error').textContent =
     'No se ha podido conectar con la aplicación. Abre el medidor desde Electron.'
 } else {
+  markPressedButton('metric', metric)
+  data.setAdvanced(readPreference(advancedStorageKey) === 'true')
   // Main avisa cada segundo de lo que ha cambiado, incluido el tiempo de sesión.
   // La pausa y el reinicio del tiempo son responsabilidad del back-end.
   data.start()

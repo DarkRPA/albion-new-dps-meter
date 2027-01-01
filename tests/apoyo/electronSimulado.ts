@@ -20,7 +20,12 @@ export const registeredHandlers: Map<string, ChannelListener> = new Map()
 export const registeredListeners: Map<string, ChannelListener> = new Map()
 export const sentMessages: Array<SentMessage> = []
 export const shownErrors: Array<string> = []
-export const windowState = { isDestroyed: false, isMinimized: false }
+export const windowState = {
+  isDestroyed: false,
+  isMinimized: false,
+  isMaximized: false,
+  bounds: { x: 0, y: 0, width: 800, height: 600 }
+}
 /** Las funciones que atienden los sucesos de la ventana, por el nombre del suceso */
 export const windowListeners: Map<string, () => void> = new Map()
 /** Ruta que elige el usuario al guardar, undefined si cancela */
@@ -51,6 +56,13 @@ export class BrowserWindow {
   public isMinimized(): boolean {
     return windowState.isMinimized
   }
+  public isMaximized(): boolean {
+    return windowState.isMaximized
+  }
+  public getNormalBounds(): typeof windowState.bounds {
+    return windowState.bounds
+  }
+  public maximize(): void {}
   public setIcon(): void {}
   public setMenu(): void {}
   public show(): void {}
@@ -69,6 +81,12 @@ export const dialog = {
       canceled: saveDialogState.filePath == undefined,
       filePath: saveDialogState.filePath ?? ''
     }
+  }
+}
+
+export const screen = {
+  getAllDisplays(): Array<{ workArea: typeof windowState.bounds }> {
+    return [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }]
   }
 }
 
