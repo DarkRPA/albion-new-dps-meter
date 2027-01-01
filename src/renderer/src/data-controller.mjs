@@ -14,6 +14,10 @@ function ignoreNotification() {
   // Quien crea el controlador puede no necesitar todos los avisos.
 }
 
+const SECTIONS = ['Combate', 'Bosses', 'Mazmorras', 'Botín', 'Ajustes']
+// Leen registros guardados en disco, así que no hace falta haber entrado en ningún mapa.
+const STORED_SECTIONS = ['Mazmorras', 'Botín']
+
 export function createCombatDataController(
   api,
   { onChange = ignoreNotification, onError = ignoreNotification } = {}
@@ -25,7 +29,11 @@ export function createCombatDataController(
     player: null,
     // Boss terminado que se está consultando y jugador del que se muestra el detalle.
     bossId: null,
-    bossPlayer: null
+    bossPlayer: null,
+    // Mazmorra cuyo detalle está abierto.
+    dungeonId: null,
+    // Zonas cuyo botín se comprueba. Null mientras el usuario no elija: se usa la más reciente.
+    lootZoneIds: null
   }
   // Una entrada por dato global o por combinación de jugador y tipo de dato.
   // value: última respuesta; status: estado de carga para la interfaz.
@@ -69,6 +77,28 @@ export function createCombatDataController(
     }
   }
 
+  function zoneDetailKey(recordId) {
+    return JSON.stringify(['zoneDetail', recordId])
+  }
+
+  function zoneDetail(recordId) {
+    return { key: zoneDetailKey(recordId), method: 'getZoneDetail', args: [recordId], area: 'dungeons' }
+  }
+
+  function lootCheckKey(recordIds) {
+    return JSON.stringify(['lootCheck', recordIds])
+  }
+
+  function lootCheck(recordIds) {
+    return { key: lootCheckKey(recordIds), method: 'getLootCheck', args: [recordIds], area: 'loot' }
+  }
+
+  function getSelectedLootZones() {
+    if (ui.lootZoneIds !== null) return ui.lootZoneIds
+    const newestZone = resources.get('lootZones')?.value?.[0]
+    return newestZone ? [newestZone.id] : []
+  }
+
   // La lista visible incluye al local aunque no esté entre los miembros del grupo.
   // Ambas fuentes proceden del back-end; esta lectura no ejecuta IPC.
   function getPlayerNames() {
@@ -91,6 +121,18 @@ export function createCombatDataController(
     if (ui.section === 'Bosses') {
       const list = [scalar('bossHistory', 'getBossHistory'), ...controls]
       if (ui.bossId !== null && ui.bossPlayer) list.push(bossDetail(ui.bossId, ui.bossPlayer))
+      return list
+    }
+    if (ui.section === 'Mazmorras') {
+      const list = [scalar('dungeons', 'getDungeons'), ...controls]
+      if (ui.dungeonId !== null) list.push(zoneDetail(ui.dungeonId))
+      return list
+    }
+    if (ui.section === 'Botín') {
+      const recordIds = getSelectedLootZones()
+      const list = [{ key: 'lootZones', method: 'getLootZones', args: [], area: 'loot' }, ...controls]
+      if (recordIds.length) list.push(lootCheck(recordIds))
+      for (const recordId of recordIds) list.push(zoneDetail(recordId))
       return list
     }
     if (ui.section !== 'Combate') return controls
@@ -138,7 +180,8 @@ export function createCombatDataController(
   // Cada invalidación despacha las consultas aquí, sin depender de render ni de
   // una microtarea. load marca inFlight antes del primer await para no duplicarlas.
   function refresh() {
-    if (disposed || !started || !ui.mapReady) return Promise.resolve([])
+    const isReadable = ui.mapReady || STORED_SECTIONS.includes(ui.section)
+    if (disposed || !started || !isReadable) return Promise.resolve([])
     const requests = []
     for (const entry of ensureDemandedResources()) {
       if (entry.dirty && !entry.inFlight && !missingMethods.has(entry.method)) {
@@ -306,8 +349,11 @@ export function createCombatDataController(
     },
     playerKey,
     bossDetailKey,
+    zoneDetailKey,
+    lootCheckKey,
+    getSelectedLootZones,
     setSection(section) {
-      if (!['Combate', 'Bosses', 'Ajustes'].includes(section) || ui.section === section) return
+      if (!SECTIONS.includes(section) || ui.section === section) return
       ui.section = section
       onChange('section')
       return refresh()
@@ -329,6 +375,25 @@ export function createCombatDataController(
       if (ui.bossId === bossId && ui.bossPlayer === playerName) return
       ui.bossId = bossId
       ui.bossPlayer = playerName
+      onChange('selection')
+      return refresh()
+    },
+    // null cierra el detalle.
+    selectDungeon(dungeonId) {
+      if (ui.dungeonId === dungeonId) return
+      ui.dungeonId = dungeonId
+      onChange('selection')
+      return refresh()
+    },
+    // Añade o quita una zona de la comprobación del botín.
+    toggleLootZone(zoneId) {
+      const selectedIds = getSelectedLootZones()
+      const remainingIds = []
+      for (const selectedId of selectedIds) {
+        if (selectedId !== zoneId) remainingIds.push(selectedId)
+      }
+      const wasSelected = remainingIds.length < selectedIds.length
+      ui.lootZoneIds = wasSelected ? remainingIds : [...selectedIds, zoneId]
       onChange('selection')
       return refresh()
     },

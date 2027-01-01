@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
 import { createCombatDataController } from './data-controller.mjs'
+import { discordSummary, dungeonsHtml } from './dungeons-view.mjs'
+import { clock, esc, exact, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
+import { lootHtml } from './loot-view.mjs'
 
 // Este archivo presenta los datos y envía acciones del usuario.
 // data-controller.mjs se encarga de pedir y guardar las respuestas del back-end.
@@ -15,59 +18,12 @@ function node(id) {
   return document.getElementById(id)
 }
 
-function finite(n) {
-  return typeof n === 'number' && Number.isFinite(n)
-}
-
-function exact(n) {
-  return finite(n) ? Math.round(n).toLocaleString('es-ES') : '—'
-}
-
-function fmt(n) {
-  if (!finite(n)) return '—'
-  if (Math.abs(n) >= 1000000)
-    return (n / 1000000).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' M'
-  if (Math.abs(n) >= 1000)
-    return (n / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' k'
-  return exact(n)
-}
-// Formato exclusivamente visual: convierte los milisegundos recibidos a HH:MM:SS.
-// No guarda tiempo, no consulta el reloj del equipo y no incrementa el valor.
-function clock(ms) {
-  if (!finite(ms) || ms < 0) return '—'
-  const s = Math.floor(ms / 1000)
-  return [
-    twoDigits(Math.floor(s / 3600)),
-    twoDigits(Math.floor(s / 60) % 60),
-    twoDigits(s % 60)
-  ].join(':')
-}
-
-function twoDigits(number) {
-  return String(number).padStart(2, '0')
-}
-
 // El tiempo de sesión llega en milisegundos; normalizarlo a una hora permite
 // calcular la tasa sin pedir un valor adicional al back-end.
 function famePerHour(fame, elapsedMs) {
   return finite(fame) && finite(elapsedMs) && elapsedMs > 0
     ? (fame * 3_600_000) / elapsedMs
     : null
-}
-
-function esc(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
-}
-
-function percent(value) {
-  return finite(value)
-    ? value.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' %'
-    : '—'
 }
 
 // get-players devuelve string[]; get-localplayer devuelve string | undefined.
@@ -124,6 +80,7 @@ let metric = 'damage'
 // Muerte cuyo repaso está abierto. Incluye a quién pertenece, para cerrarlo al cambiar de jugador o de boss.
 let openDeath = null
 let legacyBossRequested = false // Estado visual del último comando mientras main no responde a isBossMode.
+let copiedSection = null // Pantalla a la que pertenece el resumen que se muestra para copiar a mano.
 let scheduled = false
 let noticeTimer
 let graphObserver
@@ -187,23 +144,6 @@ function handleDataError(resource, error) {
   if (/No handler registered|API_METHOD_UNAVAILABLE/.test(message)) return
   console.error(`No se pudo leer ${resource}:`, error)
   feedback('No se han podido actualizar algunos datos. Se conservan los últimos recibidos.')
-}
-
-function png(url, label, placeholder, className = 'player-portrait') {
-  let source = ''
-  if (typeof url === 'string' && url.trim()) {
-    try {
-      const parsed = new URL(url, window.location.href)
-      if (
-        ['http:', 'https:', 'file:'].includes(parsed.protocol) ||
-        /^data:image\/(png|jpeg|webp|gif);base64,/i.test(url)
-      )
-        source = parsed.href
-    } catch {
-      /* URL ausente o inválida: mostrar marcador. */
-    }
-  }
-  return `<span class="${className}"><span class="image-placeholder" aria-hidden="true">${esc(placeholder)}</span>${source ? `<img src="${esc(source)}" alt="${esc(label)}" />` : ''}</span>`
 }
 
 function emptyResource(resource, text) {
@@ -505,13 +445,15 @@ function deathMarks(deaths, endMs, scaleMs) {
 const scrollPanelIds = {
   Combate: 'combat-scroll',
   Bosses: 'bosses-view',
+  Mazmorras: 'dungeons-view',
+  Botín: 'loot-view',
   Ajustes: 'settings-view'
 }
 
 function render() {
   const ui = data.getView()
   node('no-map-screen').hidden = ui.mapReady || ui.section !== 'Combate'
-  node('copy-fallback').hidden = ui.section !== 'Combate' || !ui.mapReady || node('copy-fallback').hidden
+  if (ui.section !== copiedSection) node('copy-fallback').hidden = true
   const main = root.querySelector('main')
   const scrollPanel = node(scrollPanelIds[ui.section])
   const scroll = scrollPanel.scrollTop
@@ -521,7 +463,11 @@ function render() {
   node('combat-view').hidden = ui.section !== 'Combate' || !ui.mapReady
   node('bosses-view').hidden = ui.section !== 'Bosses'
   node('settings-view').hidden = ui.section !== 'Ajustes'
+  node('dungeons-view').hidden = ui.section !== 'Mazmorras'
+  node('loot-view').hidden = ui.section !== 'Botín'
   if (ui.section === 'Bosses') renderBossHistory()
+  if (ui.section === 'Mazmorras') renderDungeons(ui)
+  if (ui.section === 'Botín') renderLoot()
   markPressedButton('section', ui.section)
   const advanced = root.querySelector('[data-action="advanced"]')
   advanced.classList.toggle('active', ui.advanced)
@@ -588,7 +534,7 @@ function bossAside() {
 
 // Atributo que permite volver a encontrar un botón después de redibujarlo.
 function focusableAttribute(element) {
-  for (const attribute of ['data-player', 'data-boss-player', 'data-boss', 'data-death', 'data-action']) {
+  for (const attribute of ['data-dungeon', 'data-loot-zone', 'data-player', 'data-boss-player', 'data-boss', 'data-death', 'data-action']) {
     if (element.hasAttribute(attribute)) return attribute
   }
   return undefined
@@ -601,6 +547,37 @@ function markPressedButton(group, selectedValue) {
     button.classList.toggle('active', isSelected)
     button.setAttribute('aria-pressed', isSelected)
   }
+}
+
+function renderDungeons({ dungeonId }) {
+  const dungeons = data.read('dungeons')
+  const message = 'Todavía no hay mazmorras. Se registran solas al entrar en una.'
+  const html = dungeons?.length
+    ? dungeonsHtml(dungeons, dungeonId, data.read(data.zoneDetailKey(dungeonId)))
+    : emptyList('dungeons', message)
+  put('dungeon-list', html)
+}
+
+function renderLoot() {
+  const zones = data.read('lootZones')
+  if (!zones?.length) {
+    const message = 'Todavía no hay botín. El contenido de cada cofre se guarda solo en cuanto lo abres.'
+    put('loot-content', emptyList('lootZones', message))
+    return
+  }
+  const selectedIds = data.getSelectedLootZones()
+  const details = []
+  for (const zoneId of selectedIds) {
+    const detail = data.read(data.zoneDetailKey(zoneId))
+    if (detail) details.push(detail)
+  }
+  put('loot-content', lootHtml(zones, selectedIds, details, data.read(data.lootCheckKey(selectedIds))))
+}
+
+// Una lista vacía es un resultado correcto; que no haya llegado todavía, o que falle, no.
+function emptyList(resource, message) {
+  if (data.status(resource) === 'ready') return `<p class="skills-empty">${esc(message)}</p>`
+  return emptyResource(resource, 'Datos no disponibles.')
 }
 
 function renderBossHistory() {
@@ -679,6 +656,25 @@ async function exportBossHistory() {
   }
 }
 
+// Pulsar la mazmorra abierta la cierra.
+function toggleDungeon(dungeonId) {
+  data.selectDungeon(data.getView().dungeonId === dungeonId ? null : dungeonId)
+}
+
+async function exportDungeon() {
+  try {
+    if (await api.exportDungeon(data.getView().dungeonId)) feedback('Mazmorra exportada')
+  } catch (error) {
+    console.error(error)
+    feedback('No se ha podido exportar la mazmorra.')
+  }
+}
+
+async function copyDungeon() {
+  const detail = data.read(data.zoneDetailKey(data.getView().dungeonId))
+  if (detail) await copyText(discordSummary(detail))
+}
+
 async function openReleasePage() {
   try {
     await api.openReleasePage()
@@ -730,11 +726,16 @@ async function copyData() {
   for (const { name, amount, rate, share } of rankedPlayers()) {
     lines.push(`${name} | ${exact(amount)} | ${exact(rate)} | ${percent(share)}`)
   }
-  const text = lines.join('\n')
+  await copyText(lines.join('\n'))
+}
+
+// Si el portapapeles no está disponible, muestra el texto para copiarlo a mano.
+async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text)
     feedback('Resumen copiado')
   } catch {
+    copiedSection = data.getView().section
     node('copy-fallback').hidden = false
     node('copy-text').value = text
     node('copy-text').focus()
@@ -805,6 +806,26 @@ async function handleClick(event) {
     data.setSection('Bosses')
     return
   }
+  if (button.dataset.dungeon) {
+    toggleDungeon(button.dataset.dungeon)
+    return
+  }
+  if (button.dataset.lootZone) {
+    data.toggleLootZone(button.dataset.lootZone)
+    return
+  }
+  if (button.dataset.action === 'export-dungeon') {
+    await exportDungeon()
+    return
+  }
+  if (button.dataset.action === 'copy-dungeon') {
+    await copyDungeon()
+    return
+  }
+  if (button.dataset.action === 'close-copy') {
+    node('copy-fallback').hidden = true
+    return
+  }
   if (button.dataset.boss) {
     toggleBoss(Number(button.dataset.boss))
     return
@@ -852,9 +873,6 @@ async function handleClick(event) {
         break
       case 'copy':
         await copyData()
-        break
-      case 'close-copy':
-        node('copy-fallback').hidden = true
         break
     }
   } catch (error) {

@@ -46,7 +46,7 @@ export class ZoneController{
         nextVisit.enter(zone);
         this.currentVisit = nextVisit;
         this.save(nextVisit);
-        this.registerChange();
+        this.changes.registerSessionChange("dungeons", "loot");
     }
 
     /**

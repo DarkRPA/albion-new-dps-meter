@@ -1135,7 +1135,7 @@ body {
 #albion-nexus #combat-view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 #albion-nexus #combat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 23px; overscroll-behavior: contain; }
 #albion-nexus #combat-view .commands { margin-top: 0; flex: 0 0 auto; }
-#albion-nexus #settings-view, #albion-nexus #bosses-view { height: 100%; overflow-y: auto; padding: 23px; }
+#albion-nexus #settings-view, #albion-nexus #bosses-view, #albion-nexus #dungeons-view, #albion-nexus #loot-view { height: 100%; overflow-y: auto; padding: 23px; }
 #albion-nexus .boss-record { margin-bottom: 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 #albion-nexus .boss-record .heading { margin-bottom: 6px; }
 #albion-nexus .boss-table td, #albion-nexus .boss-table th { padding-left: 6px; padding-right: 6px; }
@@ -1154,4 +1154,68 @@ body {
 #albion-nexus .update-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 0; }
 @container (max-width:800px) {
   #albion-nexus #combat-scroll, #albion-nexus #bosses-view, #albion-nexus #settings-view { padding: 18px; }
+}
+
+/* Mazmorras y botín. */
+#albion-nexus .record-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#albion-nexus .record-facts b {
+  margin-left: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#albion-nexus .record-facts b.red { color: var(--red); }
+#albion-nexus .record-facts b.gold { color: var(--gold); }
+#albion-nexus .record-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+#albion-nexus .record-section .heading { margin-bottom: 8px; }
+#albion-nexus .record-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#albion-nexus .record-tools .tool { font-size: 12px; }
+#albion-nexus .event-list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+#albion-nexus .event-list li { display: flex; gap: 14px; padding: 4px 0; }
+#albion-nexus .event-list time { color: var(--muted); font-variant-numeric: tabular-nums; }
+#albion-nexus .chest-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+#albion-nexus .chest { padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--rarity, #777a74); border-radius: 8px; background: #181b1a; }
+#albion-nexus .chest h4 { margin: 0; font-size: 13px; font-weight: 500; }
+#albion-nexus .chest p { font-size: 12px; }
+#albion-nexus .chest ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+#albion-nexus .chest li { display: flex; align-items: center; gap: 9px; padding: 3px 0; }
+#albion-nexus .chest li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#albion-nexus .item-portrait { position: relative; display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; overflow: hidden; border-radius: 5px; background: #282b25; color: #bac3aa; font-size: 10px; }
+#albion-nexus .item-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#albion-nexus .item-portrait:has(img) .image-placeholder { visibility: hidden; }
+#albion-nexus .rarity-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--rarity, #777a74); }
+#albion-nexus [data-rarity='common'] { --rarity: #6fae6a; }
+#albion-nexus [data-rarity='uncommon'] { --rarity: #5b93d6; }
+#albion-nexus [data-rarity='rare'] { --rarity: #a277dd; }
+#albion-nexus [data-rarity='legendary'] { --rarity: #e0b23f; }
+#albion-nexus .zone-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; max-height: 128px; overflow-y: auto; }
+#albion-nexus .zone-picker .tool { font-size: 12px; text-align: left; }
+#albion-nexus .guild-tab { margin-bottom: 8px; padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; background: var(--surface); font-size: 13px; }
+#albion-nexus .guild-tab.missing { border-left-color: var(--red); }
+#albion-nexus .guild-tab.present { border-left-color: var(--green); }
+#albion-nexus .loot-table td { padding-top: 7px; padding-bottom: 7px; }
+#albion-nexus .loot-table td:first-child { min-width: 0; border-left: 3px solid var(--muted); }
+#albion-nexus .loot-table td:nth-child(2),
+#albion-nexus .loot-table th:nth-child(2) { text-align: left; white-space: normal; }
+#albion-nexus .loot-table td:last-child { color: var(--muted); font-weight: 400; white-space: normal; }
+#albion-nexus .loot-table tr.missing td { background: #2a1817; }
+#albion-nexus .loot-table tr.present td { background: #16231b; }
+#albion-nexus .loot-table tr.missing td:first-child { border-left-color: var(--red); }
+#albion-nexus .loot-table tr.present td:first-child { border-left-color: var(--green); }
+#albion-nexus .loot-table tr.missing .item-status,
+#albion-nexus .loot-table tr.missing .item-name { color: var(--red); }
+#albion-nexus .loot-table tr.present .item-status,
+#albion-nexus .loot-table tr.present .item-name { color: var(--green); }
+#albion-nexus .item-cell { display: flex; align-items: center; gap: 10px; }
+@container (max-width:800px) {
+  #albion-nexus #dungeons-view,
+  #albion-nexus #loot-view { padding: 18px; }
 }

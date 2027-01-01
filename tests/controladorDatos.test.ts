@@ -125,3 +125,42 @@ describe('Consultas de la interfaz', function () {
     expect(api.bossRequests).toBe(2)
   })
 })
+
+describe('Pantallas con registros guardados', function () {
+  const requestedChecks: Array<Array<string>> = []
+  const api = {
+    async getLootZones(): Promise<Array<{ id: string }>> {
+      return [{ id: 'nueva' }, { id: 'antigua' }]
+    },
+    async getLootCheck(recordIds: Array<string>): Promise<{ items: [] }> {
+      requestedChecks.push(recordIds)
+      return { items: [] }
+    },
+    async getZoneDetail(recordId: string): Promise<{ id: string }> {
+      return { id: recordId }
+    }
+  }
+
+  it('se pueden consultar sin haber entrado en ningún mapa, con la zona más reciente elegida', async function () {
+    const controller = createCombatDataController(api)
+    controller.start()
+    await controller.setSection('Botín')
+    await finishPendingRequests()
+
+    expect(controller.getView().mapReady).toBe(false)
+    expect(controller.getSelectedLootZones()).toEqual(['nueva'])
+    expect(controller.read(controller.zoneDetailKey('nueva'))).toEqual({ id: 'nueva' })
+  })
+
+  it('comprueban las zonas que elige el usuario', async function () {
+    const controller = createCombatDataController(api)
+    controller.start()
+    await controller.setSection('Botín')
+    await finishPendingRequests()
+    await controller.toggleLootZone('antigua')
+    await controller.toggleLootZone('nueva')
+
+    expect(requestedChecks).toContainEqual(['nueva', 'antigua'])
+    expect(requestedChecks.at(-1)).toEqual(['antigua'])
+  })
+})
