@@ -1,6 +1,6 @@
 # Calidad de vida (5.0.2)
 
-**Estado: pendiente de aprobación. No hay nada implementado.**
+**Estado: aprobado por el usuario e implementado el 2027-01-01, con las seis mejoras (enfoque A).**
 
 ## Objetivo
 

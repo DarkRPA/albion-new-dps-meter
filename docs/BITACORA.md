@@ -11,8 +11,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
-- **Versión 5.0.2, en la rama `version-5.0.2`.** Hecha la optimización y la estabilidad (apartado propio, más abajo). Las mejoras de
-  calidad de vida están a la espera de que el usuario apruebe el plan.
+- **Versión 5.0.2, en la rama `version-5.0.2`.** Hechas la optimización, la estabilidad y las seis mejoras de calidad de vida (apartados
+  propios, más abajo). Falta unirla a `main` y publicarla. Diseño en `docs/superpowers/specs/2027-01-01-calidad-de-vida-design.md`.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   las grabaciones de la mazmorra simulada. **Falta probarla dentro de Albion.**
@@ -25,6 +25,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | **Bosses automáticos en el juego** | Pelear con un boss conocido y comprobar que el nombre es correcto (`MOB_INDEX_OFFSET`, 16) y que termina como "Derrotado" al morir. Solo está probado con la mazmorra simulada |
 | **Repaso de muertes en el juego** | Comprobar que incluye el golpe mortal. Si Albion avisa de la muerte antes que del golpe, faltaría |
 | **Mazmorras y botín en el juego** | Abrir la aplicación con `ALBION_RECORD_DUNGEON=1`, hacer una mazmorra de varios pisos, abrir cofres y la pestaña del gremio. Revisar `mazmorra.jsonl`, en la carpeta de datos: rarezas, que el `objectId` de `AttachItemContainer` sea el del cofre, que `privateContainerGuid` sea el de la pestaña y que la cantidad y el valor sean correctos. Solo está probado con la simulación |
+| **5.0.2 en el juego** | Cambiar de red o conectar una VPN con el medidor abierto; abrirlo dos veces; y que una carga larga no muestre "Sin datos de Albion" (`MAXIMUM_SILENCE_MS`, 20 s) |
 | Quién se llevó cada objeto | Albion envía `OtherGrabbedLoot` con el nombre del jugador. Ya se graba con `ALBION_RECORD_DUNGEON` |
 | Sesiones guardadas | Guardar resúmenes en disco, compararlos y consultar a quien salió de la party. Sus datos ya se conservan en `Encounter` |
 | Dividir `renderer.js` | Un archivo por pantalla |
@@ -74,6 +75,18 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - Solo se permite un medidor abierto; el segundo muestra la ventana del primero. Si falla el proceso de la interfaz, se recarga.
 - Con la ventana minimizada no se envían avisos; los cambios se acumulan y llegan al restaurarla.
 - Medido y descartado: las consultas de Mazmorras y Botín tardan 1 ms con 500 registros.
+
+## Calidad de vida (5.0.2)
+
+- `CaptureStatus`: si llegan mensajes de Albion. Se ve en el pie y en la pantalla de espera, que es lo único que se consulta antes del
+  primer mapa.
+- `SessionController.undoRestart`: deshace el reinicio durante 10 s y descarta lo ocurrido después. No funciona con un boss activo.
+- `LootController.acceptLoot`: da por comprobado un botín aunque falte algo.
+- `WindowPlacement`: dónde se abre la ventana. Se guarda en `config.json` al cerrarla. `updateConfig` conserva lo que no cambia.
+- La métrica y la vista avanzada se guardan en `localStorage`.
+- `discord-summary.mjs`: los resúmenes de la sesión, de un boss y de una mazmorra. Sustituye a la tabla con `|` de Combate.
+- Mazmorras: filtro por tipo, totales, fama por hora y eliminar (`ZoneController.removeRecord`), salvo la que está en curso.
+- Lo que no se puede deshacer pide un segundo clic (`confirmAction`, en `renderer.js`).
 
 ## Mazmorra simulada
 
@@ -127,6 +140,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 - Electron se abre sin pantalla con `--ozone-platform=headless` y ventanas con `offscreen: true`, y `capturePage` guarda la imagen.
   Hay que apuntar `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` y `XDG_RUNTIME_DIR` a una carpeta con escritura, o se queda colgado.
+- En el sandbox de Claude Code, `requestSingleInstanceLock` cierra la aplicación porque no puede crear su socket: hay que sustituirlo
+  en el script de prueba.
 - Acelerar `performance.now` y `setTimeout` desde un script externo permite reproducir una grabación larga en segundos.
 
 ## Comandos
