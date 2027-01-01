@@ -37,6 +37,6 @@ export class FameRecorder{
 }
 
 /** JSON no admite los números de 64 bits */
-function convertBigIntToText(_key:string, value:unknown):unknown{
+export function convertBigIntToText(_key:string, value:unknown):unknown{
     return typeof value == "bigint" ? value.toString() : value;
 }

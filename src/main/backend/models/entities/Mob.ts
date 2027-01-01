@@ -49,6 +49,13 @@ export class Mob extends Entity{
     }
 
     /**
+     * @returns true si es un boss, aunque ya no haya que guardar aparte su combate
+     */
+    public isBoss():boolean{
+        return this.isBossCategory;
+    }
+
+    /**
      * @returns true si sus golpes deben guardarse aparte
      */
     public isTrackableBoss():boolean{

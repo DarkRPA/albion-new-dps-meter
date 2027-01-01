@@ -61,14 +61,16 @@ export class EncounterController{
      * Registra una muerte, salvo que sea otro aviso de la última caída. Las muertes en un boss cuentan también en la sesión
      * @param player La víctima
      * @param death La muerte
+     * @returns true si se ha registrado, false si era otro aviso de la última caída
      */
-    public registerDeath(player:Player, death:Muerte):void{
+    public registerDeath(player:Player, death:Muerte):boolean{
         const sessionDeaths:Array<Muerte> = this.getSessionDeaths(player);
         const lastDeath:Muerte|undefined = sessionDeaths.at(-1);
-        if(lastDeath != undefined && death.momento - lastDeath.momento < DEATH_GROUPING_TIME_MS) return;
+        if(lastDeath != undefined && death.momento - lastDeath.momento < DEATH_GROUPING_TIME_MS) return false;
 
         sessionDeaths.push(death);
         this.activeBoss?.getCombatant(player).deaths.push(death);
+        return true;
     }
 
     /**

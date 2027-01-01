@@ -8,11 +8,20 @@ import { Mob } from "../models/entities/Mob";
 import { Player } from "../models/entities/Player";
 import { RawPlayer } from "../models/entities/RawPlayer";
 import { ProgramTime } from "../models/ProgramTime";
+import { ZoneVisit } from "../models/zone/ZoneVisit";
+import { app } from "electron";
+import path from "node:path";
 import { ChangeController } from "./ChangeController";
 import { EncounterController } from "./EncounterController";
 import { EntityController } from "./EntityController";
+import { LootController } from "./LootController";
 import { PartyController } from "./PartyController";
+import { RecordStorage } from "./RecordStorage";
 import { StatisticController } from "./StatisticController";
+import { ZoneController } from "./ZoneController";
+
+/** Carpeta de los registros de las mazmorras, dentro de la de datos de la aplicación */
+const RECORDS_FOLDER_NAME = "mazmorras";
 
 /** Quién es un jugador, sin depender del mapa en el que esté */
 export interface PlayerIdentity{
@@ -36,6 +45,11 @@ export class SessionController{
     public readonly statistics:StatisticController = new StatisticController();
     public readonly changes:ChangeController = new ChangeController();
     public readonly encounters:EncounterController = new EncounterController(this.changes);
+    public readonly zones:ZoneController = new ZoneController(
+        this.changes,
+        new RecordStorage(path.join(app.getPath("userData"), RECORDS_FOLDER_NAME)),
+    );
+    public readonly loot:LootController = new LootController(this.zones, this.changes);
     private readonly programTime:ProgramTime = ProgramTime.getInstance();
 
     /**
@@ -54,6 +68,8 @@ export class SessionController{
 
         this.encounters.abandonBoss();
         this.entities.clearMobs();
+        this.loot.changeMap();
+        this.zones.enterZone(mapId);
 
         const isFirstMap:boolean = this.party.localPlayer == undefined;
         const localPlayer:Player = this.party.localPlayer ?? this.createLocalPlayer(identity);
@@ -188,6 +204,7 @@ export class SessionController{
         if(isDamage && victim != undefined) this.registerBossAttack(change.causerWorldId, timestamp);
         if(causer != undefined) this.registerPartyHit(causer, change, timestamp, victimBoss != undefined);
         if(victim != undefined) this.registerReceivedChange(victim, change, timestamp);
+        this.registerZoneBoss(change, causer, victim);
 
         const isVictimDead:boolean = isDamage && change.remainingHealth != undefined && change.remainingHealth <= 0;
         if(victimBoss != undefined && isVictimDead) this.encounters.registerBossDefeat(victimBoss, timestamp);
@@ -198,9 +215,39 @@ export class SessionController{
         if(attackingBoss != undefined) this.encounters.registerBossContact(attackingBoss, timestamp);
     }
 
+    /**
+     * Anota en la mazmorra el combate con un boss. No depende de que el usuario haya terminado antes el modo boss
+     * @param change El golpe o la curación
+     * @param causer El causante, si es de la party
+     * @param victim La víctima, si es de la party
+     */
+    private registerZoneBoss(change:HealthChange, causer:Player|undefined, victim:Player|undefined):void{
+        const visit:ZoneVisit|undefined = this.zones.getCurrentVisit();
+        if(visit == undefined || change.amount >= 0) return;
+
+        const attackingMob:Mob|undefined = this.findMobByWorldId(change.causerWorldId);
+        if(victim != undefined && attackingMob?.isBoss()) visit.registerBossContact(attackingMob);
+
+        const victimMob:Mob|undefined = this.findMobByWorldId(change.victimWorldId);
+        if(victimMob == undefined || !victimMob.isBoss()) return;
+        if(causer != undefined) visit.registerBossContact(victimMob);
+
+        const isDead:boolean = change.remainingHealth != undefined && change.remainingHealth <= 0;
+        if(isDead && visit.registerBossDefeat(victimMob)) this.zones.saveCurrentVisit();
+    }
+
+    private findMobByWorldId(worldId:number|undefined):Mob|undefined{
+        return worldId == undefined ? undefined : this.entities.getMobById(worldId);
+    }
+
     private registerPartyHit(causer:Player, change:HealthChange, timestamp:number, isAgainstBoss:boolean):void{
         const spell:Spell = Spell.getSpellFromID(change.spellId);
         this.encounters.registerHit(causer, -change.amount, spell, timestamp, isAgainstBoss);
+
+        const visit:ZoneVisit|undefined = this.zones.getCurrentVisit();
+        const isAgainstAnyBoss:boolean = this.findMobByWorldId(change.victimWorldId)?.isBoss() ?? false;
+        visit?.encounter.registerHit(causer, -change.amount, spell, visit.getElapsedTime(), isAgainstAnyBoss);
+        this.zones.registerChange();
         this.changes.registerPlayerChange(causer.getName(), "damage", "history", "abilities");
     }
 
@@ -226,6 +273,8 @@ export class SessionController{
 
         if(change.amount > 0) return;
         this.encounters.registerDamageTaken(victim, -change.amount, spell, sourceName);
+        this.zones.getCurrentVisit()?.encounter.getCombatant(victim).addDamageTaken(-change.amount, spell, sourceName);
+        this.zones.registerChange();
         this.changes.registerPlayerChange(victim.getName(), "damage", "taken");
     }
 
@@ -256,7 +305,11 @@ export class SessionController{
 
         const timestamp:number = this.programTime.elapsedTime();
         const recap:Array<DeathRecapEvent> = victim.recentHealth.createRecap(timestamp);
-        this.encounters.registerDeath(victim, new Muerte(timestamp, attackerWorldId, attackerName, recap));
+        const death:Muerte = new Muerte(timestamp, attackerWorldId, attackerName, recap);
+        if(this.encounters.registerDeath(victim, death)){
+            this.zones.getCurrentVisit()?.registerDeath(victim, death);
+            this.zones.registerChange();
+        }
         this.changes.registerPlayerChange(victim.getName(), "deaths");
     }
 
@@ -294,11 +347,13 @@ export class SessionController{
 
     public addFame(fame:number):void{
         this.statistics.addFame(fame);
+        this.zones.addFame(fame);
         this.changes.registerSessionChange("fame");
     }
 
     public addCrediFame(crediFame:number):void{
         this.statistics.addCrediFame(crediFame);
+        this.zones.addCrediFame(crediFame);
         this.changes.registerSessionChange("creditFame");
     }
 

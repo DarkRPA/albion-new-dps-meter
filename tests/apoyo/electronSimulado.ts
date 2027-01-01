@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 /**
  * Sustituto de Electron para las pruebas. Guarda los canales registrados y los mensajes enviados a la
@@ -66,6 +68,9 @@ export const shell = {
   async openExternal(): Promise<void> {}
 }
 
+/** Carpeta de datos propia de cada archivo de pruebas, para que no compartan registros */
+const userDataFolder: string = mkdtempSync(path.join(tmpdir(), 'albion-datos-'))
+
 function ignorePromiseCallbacks(): void {}
 
 export const app = {
@@ -74,7 +79,7 @@ export const app = {
   on(): void {},
   quit(): void {},
   getPath(): string {
-    return tmpdir()
+    return userDataFolder
   },
   /** Nunca se completa: cada prueba arranca solo las partes que necesita */
   whenReady(): Promise<void> {

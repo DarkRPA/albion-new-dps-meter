@@ -1,6 +1,5 @@
-import type { BossPlayer, BossRecord, BossResult } from "../../../../preload/combat.types";
+import type { BossRecord, BossResult } from "../../../../preload/combat.types";
 import { Mob } from "../entities/Mob";
-import { Combatant } from "./Combatant";
 import { Encounter } from "./Encounter";
 
 /** Quién ha empezado a guardar el boss aparte: el usuario con el botón o la aplicación al reconocerlo */
@@ -72,37 +71,18 @@ export class BossEncounter extends Encounter{
     }
 
     public createRecord():BossRecord{
-        const players:Array<BossPlayer> = [];
-        for(const combatant of this.getParticipants()){
-            players.push(this.summarizeCombatant(combatant));
-        }
-
         return {
             id: this.id,
             name: this.getName(),
             result: this.getResult(),
             finishedAt: this.finishedDate,
             durationMs: this.durationMs,
-            players,
+            players: this.summarizeParticipants(),
         };
     }
 
     private getResult():BossResult{
         if(this.bossNames.size == 0) return "unknown";
         return this.isDefeated() ? "defeated" : "unfinished";
-    }
-
-    private summarizeCombatant(combatant:Combatant):BossPlayer{
-        return {
-            name: combatant.name,
-            damage: combatant.getTotalDamage(),
-            bossDamage: combatant.getBossDamage(),
-            dps: combatant.getDps(),
-            combatDps: this.getCombatDps(combatant),
-            healing: combatant.getTotalHealing(),
-            hps: combatant.getHps(),
-            damageTaken: combatant.getTotalDamageTaken(),
-            deaths: combatant.deaths.length,
-        };
     }
 }

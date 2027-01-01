@@ -137,6 +137,8 @@ export type CombatDataArea =
   | "taken"
   | "history"
   | "bossHistory"
+  | "dungeons"
+  | "loot"
   | "controls";
 /** Aviso de invalidación: no incluye estadísticas ni jugadores completos. */
 export interface CombatDataChanged {

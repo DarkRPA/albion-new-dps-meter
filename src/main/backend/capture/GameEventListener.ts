@@ -1,11 +1,13 @@
 import { Events, Operations } from 'ao-network-revitalized'
 import type { AlbionEvent, AlbionOperationResponse, CharacterEquipment, PhotonValue, SnifferError } from 'ao-network-revitalized'
+import type { ChestRarity } from '../../../preload/dungeon.types.js'
 import type { PartyChanges, PlayerIdentity } from '../controllers/SessionController.js'
 import { UNKNOWN_SPELL_ID } from '../models/damage/Spell.js'
 import { Guid } from '../models/entities/Guid.js'
 import { Player } from '../models/entities/Player.js'
 import { SESSION } from '../session.js'
 import { ViewController } from '../view/ViewController.js'
+import { DungeonRecorder } from './DungeonRecorder.js'
 import { FameRecorder } from './FameRecorder.js'
 import { createGameMessageSource } from './RecordedGame.js'
 import type { GameMessageSource } from './RecordedGame.js'
@@ -17,6 +19,11 @@ const JOIN_EQUIPMENT_KEY = 52;
 /** Datos del causante de una muerte cuando el servidor no lo indica */
 const UNKNOWN_ATTACKER_ID = -1;
 const UNKNOWN_ATTACKER_NAME = "";
+/** Las rarezas de los cofres, en el orden con el que las numera Albion */
+const CHEST_RARITIES: ReadonlyArray<ChestRarity> = ["common", "uncommon", "rare", "legendary"];
+/** Los cofres de las mazmorras estáticas indican su rareza en otro parámetro */
+const STATIC_CHEST_PREFIX = "STATIC_";
+const OPENED_CHEST_STATE = 7;
 
 /**
  * Clase GameEventListener, recibe los mensajes de Albion Online y los traduce a sucesos de la sesión. Es la única parte de la
@@ -63,6 +70,20 @@ export class GameEventListener {
     source.onEvent(Events.UpdateFame, onFameGained);
     source.onEvent(Events.UpdateFame, this.recordFame.bind(this));
     source.onEvent(Events.UpdateReSpecPoints, onCrediFameGained);
+
+    source.onEvent(Events.NewLootChest, onNewLootChest);
+    source.onEvent(Events.UpdateLootChest, onLootChestUpdated);
+    source.onEvent(Events.AttachItemContainer, onContainerOpened);
+    source.onEvent(Events.GuildVaultInfo, onGuildVaultInfo);
+    source.onEvent(Events.NewEquipmentItem, onNewItem);
+    source.onEvent(Events.NewSimpleItem, onNewItem);
+    source.onEvent(Events.NewFurnitureItem, onNewItem);
+    source.onEvent(Events.NewJournalItem, onNewItem);
+    source.onEvent(Events.NewKillTrophyItem, onNewItem);
+    source.onEvent(Events.NewLaborerItem, onNewItem);
+    source.onEvent(Events.NewSiegeBannerItem, onNewItem);
+
+    DungeonRecorder.createFromEnvironment()?.listen(source);
 
     source.onError(onSnifferError);
   }
@@ -336,4 +357,72 @@ function onCrediFameGained(event: AlbionEvent<typeof Events.UpdateReSpecPoints>)
   if (gainedReSpecPoints == undefined) return;
 
   SESSION.addCrediFame(gainedReSpecPoints);
+}
+
+function readChestRarity(rarity: number | undefined): ChestRarity {
+  if (rarity == undefined) return "unknown";
+  return CHEST_RARITIES[rarity] ?? "unknown";
+}
+
+/**
+ * Gestiona la aparición de un cofre cerca del jugador local. Se repite cada vez que vuelve a acercarse
+ * @param event El evento recibido desde ao-network
+ */
+function onNewLootChest(event: AlbionEvent<typeof Events.NewLootChest>): void {
+  const { objectId, uniqueName = "", rarity, staticDungeonRarity } = event.properties;
+  if (objectId == undefined) return;
+
+  const isStaticChest: boolean = uniqueName.startsWith(STATIC_CHEST_PREFIX);
+  const knownRarity: number | undefined = rarity ?? (isStaticChest ? staticDungeonRarity : undefined);
+  SESSION.loot.registerChest(objectId, uniqueName, readChestRarity(knownRarity));
+}
+
+/**
+ * Gestiona los cambios de un cofre. Si no llega el estado pero sí los jugadores, también se ha abierto
+ * @param event El evento recibido desde ao-network
+ */
+function onLootChestUpdated(event: AlbionEvent<typeof Events.UpdateLootChest>): void {
+  const { objectId, state, playerGuids, rarity } = event.properties;
+  if (objectId == undefined) return;
+
+  const isOpened: boolean = state == undefined ? (playerGuids?.length ?? 0) > 0 : state == OPENED_CHEST_STATE;
+  SESSION.loot.updateChest(objectId, readChestRarity(rarity), isOpened);
+}
+
+/**
+ * Gestiona la apertura de un contenedor en la pantalla del jugador local: un cofre, una pestaña del gremio, un cadáver...
+ * @param event El evento recibido desde ao-network
+ */
+function onContainerOpened(event: AlbionEvent<typeof Events.AttachItemContainer>): void {
+  const { objectId, privateContainerGuid, slotObjectIds } = event.properties;
+  SESSION.loot.openContainer(objectId, privateContainerGuid, slotObjectIds ?? []);
+}
+
+function onGuildVaultInfo(event: AlbionEvent<typeof Events.GuildVaultInfo>): void {
+  const { vaultGuids, vaultNames } = event.properties;
+  if (vaultGuids == undefined) return;
+
+  SESSION.loot.registerGuildTabs(vaultGuids, vaultNames ?? []);
+}
+
+/** Lo que tienen en común los eventos que describen un objeto de cualquier tipo */
+interface NewItemMessage {
+  properties: {
+    objectId?: number;
+    itemIndex?: number;
+    quantity?: number;
+    quality?: number;
+    estimatedMarketValue?: number;
+  };
+}
+
+/**
+ * Gestiona los datos de un objeto. Albion los envía para los que están en un contenedor abierto, entre otros
+ * @param event El evento recibido desde ao-network
+ */
+function onNewItem(event: NewItemMessage): void {
+  const { objectId, itemIndex, quantity = 1, quality, estimatedMarketValue } = event.properties;
+  if (objectId == undefined || itemIndex == undefined) return;
+
+  SESSION.loot.registerItem(objectId, { itemId: itemIndex, quantity, quality, estimatedValue: estimatedMarketValue });
 }

@@ -155,16 +155,37 @@ export class Item{
 
 
         let uniqueName = item["UniqueName"];
-        let itemData = Item.loadInformation(uniqueName)!
+        let itemData = Item.loadInformation(uniqueName);
 
-        if(!itemData){
-            return new Item(id, 0, 0, 999, uniqueName, "");
-        }
-
-        let newItem:Item = new Item(id, itemData.tier, itemData.enchantment, itemData.itemType, uniqueName, item["LocalizedNames"]["ES-ES"]);
+        const name:string = item["LocalizedNames"]?.["ES-ES"] ?? "";
+        const newItem:Item = itemData
+            ? new Item(id, itemData.tier, itemData.enchantment, itemData.itemType, uniqueName, name)
+            : new Item(id, 0, 0, Type.UNKNOWN, uniqueName, name);
         newItem.renderUrl = `https://render.albiononline.com/v1/item/${uniqueName}.png`;
 
         return newItem;
+    }
+
+    public getUniqueName():string{
+        return this.uniqueName;
+    }
+
+    /**
+     * @returns El nombre traducido o, si no lo tiene, el que lo identifica en el juego
+     */
+    public getName():string{
+        return this.name || this.uniqueName || `Objeto ${this.id}`;
+    }
+
+    /**
+     * Sirve para cualquier objeto, también para los que no son equipamiento, como las runas
+     * @returns El tier y el encantamiento, por ejemplo T8.3, o un texto vacío si no tiene
+     */
+    public getTierLabel():string{
+        const tier:string|undefined = /^T(\d)_/.exec(this.uniqueName)?.[1];
+        const enchantment:string|undefined = /@(\d)$/.exec(this.uniqueName)?.[1];
+        if(tier == undefined) return "";
+        return enchantment == undefined ? `T${tier}` : `T${tier}.${enchantment}`;
     }
 
     /**

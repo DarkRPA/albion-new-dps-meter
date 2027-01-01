@@ -29,7 +29,9 @@ import {
   isMapLoaded,
   isPaused,
 } from "./SessionQueries";
+import { getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
 import type { CombatDataChanged, UpdateStatus } from "../../../preload/combat.types";
+import type { ZoneDetail } from "../../../preload/dungeon.types";
 
 /** Cada cuánto se avisa a la interfaz de los datos que han cambiado */
 const CHANGE_NOTICE_INTERVAL_MS = 1000;
@@ -102,6 +104,8 @@ export class ViewController{
       const programTime:ProgramTime = ProgramTime.getInstance();
       if(programTime.programStarted && !programTime.paused) SESSION.changes.registerSessionChange("time");
 
+      if(SESSION.zones.getCurrentVisit()?.isDungeon()) SESSION.zones.registerChange();
+
       const changes:CombatDataChanged|undefined = SESSION.changes.takeChanges();
       if(changes != undefined) this.sendToWindow("combat-data-changed", changes);
     }
@@ -110,14 +114,38 @@ export class ViewController{
      * Guarda el historial de bosses en el archivo que elija el usuario
      * @returns true si se ha guardado, false si el usuario ha cancelado
      */
-    private async exportBossHistory():Promise<boolean>{
+    private exportBossHistory():Promise<boolean>{
+      return this.exportToJson("bosses.json", getBossHistory());
+    }
+
+    /**
+     * Guarda el registro completo de una mazmorra en el archivo que elija el usuario
+     * @param _event El evento de Electron
+     * @param recordId El identificador del registro
+     * @returns true si se ha guardado, false si el usuario ha cancelado
+     * @throws Error si el registro no existe
+     */
+    private async exportDungeon(_event:IpcMainInvokeEvent, recordId:string):Promise<boolean>{
+      const dungeon:ZoneDetail|undefined = getZoneDetail(undefined, recordId);
+      if(dungeon == undefined) throw new Error(`No existe el registro ${recordId}`);
+
+      const startDate:string = new Date(dungeon.startedAt).toISOString().slice(0, 10);
+      return this.exportToJson(`mazmorra-${startDate}.json`, dungeon);
+    }
+
+    /**
+     * @param defaultFileName El nombre que se propone al usuario
+     * @param content Lo que se guarda
+     * @returns true si se ha guardado, false si el usuario ha cancelado
+     */
+    private async exportToJson(defaultFileName:string, content:unknown):Promise<boolean>{
       const chosenFile = await dialog.showSaveDialog(this.baseWindow, {
-        defaultPath: "bosses.json",
+        defaultPath: defaultFileName,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if(chosenFile.canceled) return false;
 
-      await writeFile(chosenFile.filePath, JSON.stringify(getBossHistory(), null, 2));
+      await writeFile(chosenFile.filePath, JSON.stringify(content, null, 2));
       return true;
     }
 
@@ -148,6 +176,12 @@ export class ViewController{
       ipcMain.handle("get-boss-summary", getBossSummary);
       ipcMain.handle("get-boss-player-detail", getBossPlayerDetail);
       ipcMain.handle("export-boss-history", this.exportBossHistory.bind(this));
+
+      ipcMain.handle("get-dungeons", getDungeons);
+      ipcMain.handle("get-loot-zones", getLootZones);
+      ipcMain.handle("get-zone-detail", getZoneDetail);
+      ipcMain.handle("get-loot-check", getLootCheck);
+      ipcMain.handle("export-dungeon", this.exportDungeon.bind(this));
 
       ipcMain.handle("get-config", getConfig);
       ipcMain.handle("update-config", updateConfig);

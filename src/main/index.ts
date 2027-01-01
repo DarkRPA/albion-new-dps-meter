@@ -1,5 +1,6 @@
 import { GameEventListener } from './backend/capture/GameEventListener.js'
 import { ViewController } from './backend/view/ViewController.js'
+import { SESSION } from './backend/session.js'
 import { app, dialog } from 'electron'
 
 //Deshabilitamos todas la caracteristicas que no son necesarias
@@ -34,4 +35,10 @@ function startApplication(): void {
   startNetworkCapture();
 }
 
+/** Guarda la mazmorra en curso, que de otro modo perdería lo ocurrido desde el último cofre */
+function saveCurrentDungeon(): void {
+  SESSION.zones.saveCurrentVisit();
+}
+
+app.on('before-quit', saveCurrentDungeon);
 app.whenReady().then(startApplication);

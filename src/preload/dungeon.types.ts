@@ -1,0 +1,132 @@
+import type { BossPlayer } from "./combat.types";
+
+/** "openWorld" agrupa lo que no es una mazmorra, como los caminos de Ávalon. */
+export type ZoneKind =
+  | "randomDungeon"
+  | "staticDungeon"
+  | "corruptedDungeon"
+  | "hellgate"
+  | "expedition"
+  | "mists"
+  | "mistsDungeon"
+  | "abyssalDepths"
+  | "dragonArea"
+  | "openWorld";
+/** Tipo de una mazmorra aleatoria. "unknown" hasta que aparece un cofre que lo indique. */
+export type DungeonMode = "solo" | "group" | "avalonian" | "unknown";
+export type ChestRarity = "common" | "uncommon" | "rare" | "legendary" | "unknown";
+
+/** Un montón de objetos iguales dentro de un cofre. */
+export interface LootItem {
+  itemId: number;
+  uniqueName: string;
+  name: string;
+  /** Por ejemplo "T8.3". Vacío si el objeto no tiene tier. */
+  tier: string;
+  /** De 1 a 5. Ausente si el objeto no tiene calidad. */
+  quality?: number;
+  quantity: number;
+  /** Plata por unidad según Albion. Ausente si no lo indica. */
+  estimatedValue?: number;
+  imageUrl: string;
+}
+export interface ChestRecord {
+  /** Orden en el que apareció, desde 1. */
+  number: number;
+  uniqueName: string;
+  rarity: ChestRarity;
+  isOpened: boolean;
+  /** Ausente si el jugador local no ha llegado a ver lo que había dentro. */
+  items?: LootItem[];
+  /** Montones de los que Albion no ha enviado los datos. */
+  unknownItems: number;
+}
+
+export type ZoneEventType =
+  | "entered"
+  | "floorChanged"
+  | "chestOpened"
+  | "bossStarted"
+  | "bossDefeated"
+  | "bossUnfinished"
+  | "death"
+  | "left";
+export interface ZoneEvent {
+  /** Desde la entrada, sin contar el tiempo fuera. */
+  timeMs: number;
+  type: ZoneEventType;
+  /** El boss o el jugador que ha muerto. */
+  name?: string;
+  attackerName?: string;
+  floor?: number;
+  chestNumber?: number;
+}
+
+/** Lo que se guarda en disco de cada zona visitada. */
+export interface ZoneRecord {
+  id: string;
+  kind: ZoneKind;
+  mode: DungeonMode;
+  /** Ausente si Albion no le da nombre, como en las mazmorras aleatorias. */
+  zoneName?: string;
+  /** Fecha de la primera entrada, en milisegundos desde 1970. */
+  startedAt: number;
+  durationMs: number;
+  /** Si el jugador local sigue dentro. */
+  isActive: boolean;
+  floors: number;
+  fame: number;
+  crediFame: number;
+  /** De mayor a menor daño, con los bosses incluidos. */
+  players: BossPlayer[];
+  events: ZoneEvent[];
+  chests: ChestRecord[];
+}
+
+export interface LootValue {
+  /** Suma de los valores conocidos de los cofres leídos. */
+  silver: number;
+  /** Montones cuyo valor no ha indicado Albion. */
+  unvaluedItems: number;
+}
+export interface ZoneSummary
+  extends Omit<ZoneRecord, "players" | "events" | "chests"> {
+  totalChests: number;
+  openedChests: number;
+  /** Cofres cuyo contenido se ha visto. */
+  readChests: number;
+  chestsByRarity: Record<ChestRarity, number>;
+  value: LootValue;
+}
+export interface ZoneDetail extends ZoneRecord {
+  value: LootValue;
+}
+
+/** "pending" hasta que se abre una pestaña del cofre del gremio. */
+export type LootStatus = "pending" | "present" | "missing";
+export interface LootCheckSource {
+  recordId: string;
+  chestNumber: number;
+  rarity: ChestRarity;
+}
+/** Un objeto, con la misma calidad, en todos los cofres elegidos. */
+export interface LootCheckItem extends LootItem {
+  /** Cuántos hay en la pestaña del gremio. */
+  foundQuantity: number;
+  status: LootStatus;
+  sources: LootCheckSource[];
+}
+export interface GuildTabReading {
+  name: string;
+  /** Fecha de lectura, en milisegundos desde 1970. */
+  readAt: number;
+  /** Montones de los que Albion no ha enviado los datos. Podrían ser los que aparecen como perdidos. */
+  unknownItems: number;
+}
+export interface LootCheck {
+  /** Ausente si todavía no se ha abierto ninguna. */
+  guildTab?: GuildTabReading;
+  /** Primero los que faltan. */
+  items: LootCheckItem[];
+  missingItems: number;
+}

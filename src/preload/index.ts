@@ -14,6 +14,7 @@ import type {
   Unsubscribe,
   UpdateStatus,
 } from "./combat.types";
+import type { LootCheck, ZoneDetail, ZoneSummary } from "./dungeon.types";
 
 interface NoticeListener<T> {
   (data: T): void;
@@ -129,6 +130,26 @@ export const mainApi = {
   /** Devuelve false si el usuario cancela. */
   exportBossHistory(): Promise<boolean> {
     return ipcRenderer.invoke("export-boss-history");
+  },
+
+  // Mazmorras y botín, también los de sesiones anteriores. Primero lo más reciente.
+  getDungeons(): Promise<ZoneSummary[]> {
+    return ipcRenderer.invoke("get-dungeons");
+  },
+  /** Zonas en las que se ha visto el contenido de algún cofre, sean o no mazmorras. */
+  getLootZones(): Promise<ZoneSummary[]> {
+    return ipcRenderer.invoke("get-loot-zones");
+  },
+  getZoneDetail(recordId: string): Promise<ZoneDetail | undefined> {
+    return ipcRenderer.invoke("get-zone-detail", recordId);
+  },
+  /** Compara el botín de esas zonas con la última pestaña abierta del cofre del gremio. */
+  getLootCheck(recordIds: string[]): Promise<LootCheck> {
+    return ipcRenderer.invoke("get-loot-check", recordIds);
+  },
+  /** Devuelve false si el usuario cancela. */
+  exportDungeon(recordId: string): Promise<boolean> {
+    return ipcRenderer.invoke("export-dungeon", recordId);
   },
 
   // Preferencias y versión de la aplicación.

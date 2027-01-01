@@ -1,3 +1,4 @@
+import type { BossPlayer } from "../../../../preload/combat.types";
 import { Player } from "../entities/Player";
 import { Spell } from "../damage/Spell";
 import { Combatant } from "./Combatant";
@@ -93,6 +94,31 @@ export class Encounter{
             if(combatant.hasParticipated()) participants.push(combatant);
         }
         return participants.sort(compareByDamage);
+    }
+
+    /**
+     * @returns Los totales de cada participante, de mayor a menor daño hecho
+     */
+    public summarizeParticipants():Array<BossPlayer>{
+        const summaries:Array<BossPlayer> = [];
+        for(const combatant of this.getParticipants()){
+            summaries.push(this.summarizeCombatant(combatant));
+        }
+        return summaries;
+    }
+
+    private summarizeCombatant(combatant:Combatant):BossPlayer{
+        return {
+            name: combatant.name,
+            damage: combatant.getTotalDamage(),
+            bossDamage: combatant.getBossDamage(),
+            dps: combatant.getDps(),
+            combatDps: this.getCombatDps(combatant),
+            healing: combatant.getTotalHealing(),
+            hps: combatant.getHps(),
+            damageTaken: combatant.getTotalDamageTaken(),
+            deaths: combatant.deaths.length,
+        };
     }
 }
 
