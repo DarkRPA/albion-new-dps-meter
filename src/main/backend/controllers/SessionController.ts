@@ -67,7 +67,7 @@ export class SessionController{
         }
 
         this.encounters.abandonBoss();
-        this.entities.clearMobs();
+        this.entities.changeMap();
         this.loot.changeMap();
         this.zones.enterZone(mapId);
 
@@ -96,8 +96,7 @@ export class SessionController{
     private convertWorldIdsToItemIds(equipmentWorldIds:Array<number>):Array<number|undefined>{
         const itemIds:Array<number|undefined> = [];
         for(const worldId of equipmentWorldIds){
-            const foundItems:Array<ItemEntity> = this.entities.getEquipmentById(worldId);
-            itemIds.push(worldId == 0 ? 0 : foundItems[0]?.itemId);
+            itemIds.push(worldId == 0 ? 0 : this.entities.getEquipmentById(worldId)?.itemId);
         }
         return itemIds;
     }
@@ -134,7 +133,7 @@ export class SessionController{
         const player:Player = new Player(0, "", identity.name, identity.guid);
         this.party.addPlayerToParty(player);
 
-        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerByName(identity.name)[0];
+        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerByName(identity.name);
         if(rawPlayer != undefined) this.party.updatePlayerFromRawData(rawPlayer);
         return player;
     }
@@ -169,7 +168,7 @@ export class SessionController{
     }
 
     public changeEquipment(worldId:number, equipmentIds:Array<number>):void{
-        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId)[0];
+        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId);
         if(rawPlayer == undefined) return;
 
         rawPlayer.inventory.updateEquipment(equipmentIds);
@@ -283,7 +282,7 @@ export class SessionController{
      * @returns Su nombre o undefined si no se conoce
      */
     private findNameByWorldId(worldId:number):string|undefined{
-        return this.entities.getRawPlayerById(worldId)[0]?.getName() ?? this.entities.getMobById(worldId)?.getName();
+        return this.entities.getRawPlayerById(worldId)?.getName() ?? this.entities.getMobById(worldId)?.getName();
     }
 
     /**
@@ -291,6 +290,7 @@ export class SessionController{
      */
     public update():void{
         this.encounters.abandonInactiveBoss(this.programTime.elapsedTime());
+        this.zones.saveCurrentVisitPeriodically();
     }
 
     /**
@@ -320,7 +320,7 @@ export class SessionController{
      */
     private findPartyMemberByWorldId(worldId:number|undefined):Player|undefined{
         if(worldId == undefined) return undefined;
-        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId)[0];
+        const rawPlayer:RawPlayer|undefined = this.entities.getRawPlayerById(worldId);
         if(rawPlayer == undefined) return undefined;
 
         const player:Player|undefined = this.party.getPartyMemberFromRawPlayer(rawPlayer);

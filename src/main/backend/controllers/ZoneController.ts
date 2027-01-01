@@ -5,6 +5,9 @@ import { ZoneVisit } from "../models/zone/ZoneVisit";
 import { ChangeController } from "./ChangeController";
 import { RecordStorage } from "./RecordStorage";
 
+/** Cada cuánto se guarda la zona actual, para no perderla entera si la aplicación falla */
+const AUTOSAVE_INTERVAL_MS = 30000;
+
 /**
  * Clase encargada de saber en qué mazmorra está el jugador local y de conservar el registro de todas las anteriores. El mundo
  * abierto también tiene visitas, pero solo se conservan si se ha abierto algún cofre
@@ -14,6 +17,7 @@ export class ZoneController{
     /** Las visitas desde que se abrió la aplicación, a las que se puede volver */
     private visits:Array<ZoneVisit> = [];
     private storedRecords:Array<ZoneRecord>;
+    private lastSavedAt:number = 0;
 
     /**
      * @param changes Donde se anotan los cambios, para avisar a la interfaz
@@ -42,10 +46,11 @@ export class ZoneController{
         if(previousVisit != nextVisit) previousVisit?.leave();
         else previousVisit.abandonBosses();
         if(previousVisit != undefined) this.save(previousVisit);
+        if(previousVisit != nextVisit) this.forgetVisitWithoutRecord(previousVisit);
 
         nextVisit.enter(zone);
         this.currentVisit = nextVisit;
-        this.save(nextVisit);
+        this.saveCurrentVisit();
         this.changes.registerSessionChange("dungeons", "loot");
     }
 
@@ -72,6 +77,15 @@ export class ZoneController{
         return visit;
     }
 
+    /**
+     * A un mapa abierto no se puede volver, así que sin botín ya no sirve. Conservarlo acumularía memoria en cada viaje
+     * @param finishedVisit La visita que acaba de terminar, si la hay
+     */
+    private forgetVisitWithoutRecord(finishedVisit:ZoneVisit|undefined):void{
+        if(finishedVisit == undefined || isWorthKeeping(finishedVisit)) return;
+        this.visits.splice(this.visits.indexOf(finishedVisit), 1);
+    }
+
     public addFame(fame:number):void{
         this.currentVisit?.addFame(fame);
         this.registerChange();
@@ -89,7 +103,14 @@ export class ZoneController{
 
     /** Guarda en disco la visita actual. Hace falta al cerrar la aplicación y cuando ocurre algo que no se debe perder */
     public saveCurrentVisit():void{
-        if(this.currentVisit != undefined) this.save(this.currentVisit);
+        if(this.currentVisit == undefined) return;
+        this.save(this.currentVisit);
+        this.lastSavedAt = performance.now();
+    }
+
+    /** Guarda la visita actual si hace tiempo que no se guarda. Debe llamarse con frecuencia */
+    public saveCurrentVisitPeriodically():void{
+        if(performance.now() - this.lastSavedAt >= AUTOSAVE_INTERVAL_MS) this.saveCurrentVisit();
     }
 
     private save(visit:ZoneVisit):void{

@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { writeFile } from "node:fs/promises";
-import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
+import type { IpcMainEvent, IpcMainInvokeEvent, RenderProcessGoneDetails } from "electron";
 import path from "path";
 import { APP_VERSION } from "../../version";
 import { ConfigController } from "../controllers/ConfigController";
@@ -35,12 +35,15 @@ import type { ZoneDetail } from "../../../preload/dungeon.types";
 
 /** Cada cuánto se avisa a la interfaz de los datos que han cambiado */
 const CHANGE_NOTICE_INTERVAL_MS = 1000;
+/** Si la interfaz vuelve a fallar antes de este tiempo, recargarla no lo arregla */
+const MINIMUM_RELOAD_INTERVAL_MS = 10000;
 
 /**
  * Clase encargada de la ventana: envía avisos a la interfaz y responde a sus consultas
  */
 export class ViewController{
     private baseWindow:BrowserWindow;
+    private lastReloadAt:number = -MINIMUM_RELOAD_INTERVAL_MS;
 
     static instance:ViewController;
 
@@ -59,6 +62,8 @@ export class ViewController{
         this.baseWindow.setIcon(path.join(__dirname, "../../resources/icon.png"));
         this.baseWindow.setMenu(null);
         this.baseWindow.on("ready-to-show", this.showWindow.bind(this));
+        this.baseWindow.on("restore", this.sendPendingChanges.bind(this));
+        this.baseWindow.webContents.on("render-process-gone", this.reloadAfterFailure.bind(this));
         this.baseWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
 
         this.initalizeEvents();
@@ -68,6 +73,27 @@ export class ViewController{
     private showWindow():void{
       this.baseWindow.show();
       this.baseWindow.title = `Albion New Dps Meter - V${APP_VERSION}`;
+    }
+
+    /**
+     * Recarga la interfaz si su proceso falla, pues la ventana se quedaría en blanco. Los datos están en main y no se pierden
+     * @param _event El evento de Electron
+     * @param details El motivo del fallo
+     */
+    private reloadAfterFailure(_event:unknown, details:RenderProcessGoneDetails):void{
+      console.error("La interfaz ha dejado de funcionar:", details.reason);
+      const isRepeatedFailure:boolean = performance.now() - this.lastReloadAt < MINIMUM_RELOAD_INTERVAL_MS;
+      if(details.reason == "clean-exit" || isRepeatedFailure || this.baseWindow.isDestroyed()) return;
+
+      this.lastReloadAt = performance.now();
+      this.baseWindow.webContents.reload();
+    }
+
+    /** Muestra la ventana por delante de las demás, aunque estuviera minimizada */
+    public focusWindow():void{
+      if(this.baseWindow.isDestroyed()) return;
+      if(this.baseWindow.isMinimized()) this.baseWindow.restore();
+      this.baseWindow.focus();
     }
 
     /**
@@ -97,10 +123,13 @@ export class ViewController{
     }
 
     /**
-     * Avisa a la interfaz de los datos que han cambiado desde el último aviso, para que solo vuelva a pedir esos
+     * Avisa a la interfaz de los datos que han cambiado desde el último aviso, para que solo vuelva a pedir esos. Con la ventana
+     * minimizada no hay nada que dibujar: los cambios quedan anotados hasta que se restaure
      */
     sendPendingChanges():void{
       SESSION.update();
+      if(!this.baseWindow.isDestroyed() && this.baseWindow.isMinimized()) return;
+
       const programTime:ProgramTime = ProgramTime.getInstance();
       if(programTime.programStarted && !programTime.paused) SESSION.changes.registerSessionChange("time");
 

@@ -42,6 +42,8 @@ export class Pull{
  */
 export class PullList{
     private readonly pulls:Array<Pull> = [];
+    /** Los segundos de los pulls terminados, para no volver a sumarlos todos en cada consulta */
+    private finishedSeconds:number = 0;
 
     /**
      * Suma un golpe al pull en curso o empieza uno nuevo si ha pasado demasiado tiempo
@@ -51,6 +53,7 @@ export class PullList{
     public addHit(damage:number, timestamp:number):void{
         let currentPull:Pull|undefined = this.pulls.at(-1);
         if(currentPull == undefined || !currentPull.isActiveAt(timestamp)){
+            this.finishedSeconds += currentPull?.getActiveSeconds() ?? 0;
             currentPull = new Pull(timestamp);
             this.pulls.push(currentPull);
         }
@@ -65,10 +68,6 @@ export class PullList{
      * @returns Los segundos en combate, sin contar el tiempo entre pulls
      */
     public getActiveSeconds():number{
-        let activeSeconds:number = 0;
-        for(const pull of this.pulls){
-            activeSeconds += pull.getActiveSeconds();
-        }
-        return activeSeconds;
+        return this.finishedSeconds + (this.pulls.at(-1)?.getActiveSeconds() ?? 0);
     }
 }

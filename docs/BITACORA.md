@@ -11,6 +11,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
   diseño aprobado está en `docs/superpowers/specs/2026-12-30-registro-combate-design.md`.
+- **Versión 5.0.2, en la rama `version-5.0.2`.** Hecha la optimización y la estabilidad (apartado propio, más abajo). Las mejoras de
+  calidad de vida están a la espera de que el usuario apruebe el plan.
 - **Hechos los arreglos F1–F20 y las mejoras M2–M7, M9 y M10.** El detalle de cada código está en el plan, más abajo.
 - Comprobado con `npm test`, `npm run typecheck`, `npm run lint` y `npm run build`, y abriendo la aplicación compilada con
   las grabaciones de la mazmorra simulada. **Falta probarla dentro de Albion.**
@@ -30,7 +32,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | M1, fama en avalonianas | También afecta al registro de mazmorras. AlbionOnline-StatisticsAnalysis suma `satchelFame`, que aquí se ignora: es la causa probable. Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Releases 4.X.X | Publicarlas en GitHub sin marcarlas como `latest`: el aviso de actualización de la 5 consulta `releases/latest` |
-| Versión | `package.json` dice 5.0.1, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
+| Versión | `package.json` dice 5.0.2, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
 | `AGENTS.md` | No está en git |
 
 ## Cómo está organizado lo nuevo
@@ -58,6 +60,20 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 - `dungeons-view.mjs` y `loot-view.mjs`: las pantallas nuevas. `format.mjs`: formatos comunes.
 - `DungeonRecorder`: grabadora de diagnóstico de mazmorras y botín.
 - `FameRecorder`: grabadora de diagnóstico para M1.
+
+## Optimización y estabilidad (5.0.2)
+
+- `EntityController` guarda jugadores y objetos en mapas indexados, no en listas. Al cambiar de mapa olvida lo más antiguo a partir de
+  2000 jugadores y 5000 objetos. Con 5000 jugadores vistos, un golpe pasa de 15 a 1,4 µs y registrar a un jugador, de 51 a 5 µs.
+- **Arreglado:** el daño de una criatura que recibía el ID que había tenido un jugador en otro mapa se sumaba a ese jugador.
+- El contenido de un cofre se guarda al abrirlo y al llegar su último objeto, no con cada uno: 2 escrituras en vez de 31 en uno de 30.
+- La zona actual se guarda cada 30 s (`saveCurrentVisitPeriodically`), por si la aplicación falla.
+- Los mapas abiertos sin botín se liberan al salir. Antes se acumulaba uno por cada viaje.
+- `NetworkWatcher`: vuelve a abrir la captura si cambian las direcciones IPv4, por ejemplo al conectar una VPN. ao-network solo escucha
+  las interfaces que hay al empezar. **Falta probarlo con una red real.**
+- Solo se permite un medidor abierto; el segundo muestra la ventana del primero. Si falla el proceso de la interfaz, se recarga.
+- Con la ventana minimizada no se envían avisos; los cambios se acumulan y llegan al restaurarla.
+- Medido y descartado: las consultas de Mazmorras y Botín tardan 1 ms con 500 registros.
 
 ## Mazmorra simulada
 

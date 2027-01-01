@@ -52,10 +52,11 @@ export class RecentHealthLog{
     }
 
     private forgetOldChanges(currentTimestamp:number):void{
-        const recentChanges:Array<ReceivedHealthChange> = [];
-        for(const change of this.changes){
-            if(currentTimestamp - change.timestamp <= RECAP_DURATION_MS) recentChanges.push(change);
+        //Están en orden, así que los antiguos son siempre los primeros
+        let oldChanges:number = 0;
+        while(oldChanges < this.changes.length && currentTimestamp - this.changes[oldChanges].timestamp > RECAP_DURATION_MS){
+            oldChanges++;
         }
-        this.changes = recentChanges;
+        if(oldChanges > 0) this.changes.splice(0, oldChanges);
     }
 }

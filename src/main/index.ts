@@ -40,5 +40,15 @@ function saveCurrentDungeon(): void {
   SESSION.zones.saveCurrentVisit();
 }
 
-app.on('before-quit', saveCurrentDungeon);
-app.whenReady().then(startApplication);
+/** Dos medidores abiertos a la vez guardarían la misma mazmorra por duplicado. El segundo solo muestra la ventana del primero */
+function focusOpenWindow(): void {
+  ViewController.instance?.focusWindow();
+}
+
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', focusOpenWindow);
+  app.on('before-quit', saveCurrentDungeon);
+  app.whenReady().then(startApplication);
+} else {
+  app.quit();
+}

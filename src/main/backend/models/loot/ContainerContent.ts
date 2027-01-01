@@ -39,6 +39,13 @@ export class ContainerContent{
     }
 
     /**
+     * @returns true si se conocen todos sus objetos
+     */
+    public isComplete():boolean{
+        return this.getUnknownWorldIds().length == 0;
+    }
+
+    /**
      * Completa un objeto de este contenedor
      * @param worldId Su ID de mundo
      * @param item Sus datos

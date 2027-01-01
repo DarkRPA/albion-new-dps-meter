@@ -45,25 +45,22 @@ describe('Registro de entidades', function () {
     showItem(WEAPON_WORLD_ID, AXE_ITEM_ID)
     showItem(WEAPON_WORLD_ID, BOW_ITEM_ID)
 
-    const foundItems = SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)
-    expect(foundItems).toHaveLength(1)
-    expect(foundItems[0].itemId).toBe(BOW_ITEM_ID)
+    expect(SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)?.itemId).toBe(BOW_ITEM_ID)
   })
 
   it('no sobrescribe otro objeto si el ID coincide con el de un jugador', function () {
     showItem(WEAPON_WORLD_ID, AXE_ITEM_ID)
     showItem(LOCAL_PLAYER.worldId, BOW_ITEM_ID)
 
-    expect(SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)).toHaveLength(1)
+    expect(SESSION.entities.getEquipmentById(WEAPON_WORLD_ID)?.itemId).toBe(AXE_ITEM_ID)
   })
 
   it('conserva solo el último ID de un jugador visto varias veces', function () {
     showCharacter(ALLY)
     showCharacter(ALLY, 201)
 
-    const foundPlayers = SESSION.entities.getRawPlayerByName(ALLY.name)
-    expect(foundPlayers).toHaveLength(1)
-    expect(foundPlayers[0].getWorldId()).toBe(201)
+    expect(SESSION.entities.getRawPlayerByName(ALLY.name)?.getWorldId()).toBe(201)
+    expect(SESSION.entities.getRawPlayerById(ALLY.worldId)).toBeUndefined()
   })
 
   it('no mezcla a los jugadores anónimos, que comparten un GUID a ceros', function () {
@@ -71,8 +68,8 @@ describe('Registro de entidades', function () {
     showCharacter({ name: 'Anonimo1', guid: emptyGuid, worldId: 401 })
     showCharacter({ name: 'Anonimo2', guid: emptyGuid, worldId: 402 })
 
-    expect(SESSION.entities.getRawPlayerById(401)).toHaveLength(1)
-    expect(SESSION.entities.getRawPlayerById(402)).toHaveLength(1)
+    expect(SESSION.entities.getRawPlayerById(401)?.getName()).toBe('Anonimo1')
+    expect(SESSION.entities.getRawPlayerById(402)?.getName()).toBe('Anonimo2')
   })
 })
 

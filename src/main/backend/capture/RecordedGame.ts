@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { AlbionSniffer, Events, Operations } from "ao-network-revitalized";
+import { NetworkWatcher } from "./NetworkWatcher";
 
 /** Lo que la aplicación necesita de ao-network para recibir los mensajes de Albion */
 export type GameMessageSource = Pick<AlbionSniffer, "onEvent" | "onOperationResponse" | "onError" | "start">;
@@ -96,6 +97,9 @@ export class RecordedGame{
  */
 export function createGameMessageSource():GameMessageSource{
     const recordingPath:string|undefined = process.env["ALBION_REPLAY"];
-    if(!recordingPath) return new AlbionSniffer();
-    return new RecordedGame(recordingPath) as unknown as GameMessageSource;
+    if(recordingPath) return new RecordedGame(recordingPath) as unknown as GameMessageSource;
+
+    const sniffer:AlbionSniffer = new AlbionSniffer();
+    new NetworkWatcher(sniffer).start();
+    return sniffer;
 }

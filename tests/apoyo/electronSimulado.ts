@@ -20,7 +20,9 @@ export const registeredHandlers: Map<string, ChannelListener> = new Map()
 export const registeredListeners: Map<string, ChannelListener> = new Map()
 export const sentMessages: Array<SentMessage> = []
 export const shownErrors: Array<string> = []
-export const windowState = { isDestroyed: false }
+export const windowState = { isDestroyed: false, isMinimized: false }
+/** Las funciones que atienden los sucesos de la ventana, por el nombre del suceso */
+export const windowListeners: Map<string, () => void> = new Map()
 /** Ruta que elige el usuario al guardar, undefined si cancela */
 export const saveDialogState: { filePath: string | undefined } = { filePath: undefined }
 
@@ -39,16 +41,22 @@ export class BrowserWindow {
     send(channel: string, data: unknown): void {
       if (windowState.isDestroyed) throw new Error('Object has been destroyed')
       sentMessages.push({ channel, data })
-    }
+    },
+    on(): void {}
   }
 
   public isDestroyed(): boolean {
     return windowState.isDestroyed
   }
+  public isMinimized(): boolean {
+    return windowState.isMinimized
+  }
   public setIcon(): void {}
   public setMenu(): void {}
   public show(): void {}
-  public on(): void {}
+  public on(eventName: string, listener: () => void): void {
+    windowListeners.set(eventName, listener)
+  }
   public loadFile(): void {}
 }
 
@@ -77,6 +85,9 @@ export const app = {
   commandLine: { appendSwitch(): void {} },
   disableHardwareAcceleration(): void {},
   on(): void {},
+  requestSingleInstanceLock(): boolean {
+    return true
+  },
   quit(): void {},
   getPath(): string {
     return userDataFolder

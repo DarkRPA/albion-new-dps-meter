@@ -83,7 +83,8 @@ let legacyBossRequested = false // Estado visual del último comando mientras ma
 let copiedSection = null // Pantalla a la que pertenece el resumen que se muestra para copiar a mano.
 let scheduled = false
 let noticeTimer
-let graphObserver
+let observedPlot
+const graphObserver = new ResizeObserver(drawGraph)
 
 // Último HTML escrito en cada elemento. No sirve comparar con innerHTML: el navegador
 // lo normaliza y nunca coincide, así que se reconstruiría todo en cada refresco.
@@ -517,12 +518,13 @@ function render() {
 }
 
 function showGraph() {
-  graphObserver?.disconnect()
   drawGraph()
   const plot = visibleDetail()?.container.querySelector('.evolution-plot')
-  if (!plot) return
-  graphObserver = new ResizeObserver(drawGraph)
-  graphObserver.observe(plot)
+  // Empezar a observar dibuja otra vez la gráfica: solo hace falta si se ha creado de nuevo.
+  if (plot === observedPlot) return
+  graphObserver.disconnect()
+  observedPlot = plot
+  if (plot) graphObserver.observe(plot)
 }
 
 // Recuerda, bajo la tabla de la sesión, el daño que no está sumado en ella.
@@ -1005,6 +1007,6 @@ window.addEventListener('beforeunload', releaseResources)
 
 function releaseResources() {
   clearTimeout(noticeTimer)
-  graphObserver?.disconnect()
+  graphObserver.disconnect()
   data.dispose()
 }

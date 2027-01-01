@@ -88,11 +88,16 @@ export class LootController{
         const waitingContents:Array<ContainerContent>|undefined = this.waitingContents.get(worldId);
         if(waitingContents == undefined) return;
 
+        let isAnyContentComplete:boolean = false;
         for(const content of waitingContents){
             content.resolveItem(worldId, lootItem);
+            if(content.isComplete()) isAnyContentComplete = true;
         }
         this.waitingContents.delete(worldId);
-        this.registerLootChange();
+
+        //Los objetos llegan de uno en uno. Solo se guarda con el último, para no escribir el registro entero con cada uno
+        if(isAnyContentComplete) this.registerLootChange();
+        else this.changes.registerSessionChange("dungeons", "loot");
     }
 
     /**
