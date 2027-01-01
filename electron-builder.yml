@@ -2,15 +2,12 @@ appId: org.eryos.albion.dpsmeter
 productName: albion-new-dps-meter
 directories:
   buildResources: build
+# Solo se empaqueta lo que aparece aquí: así no se cuelan archivos locales (.codegraph, .claude...)
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!{docs,entorno,scripts,tests}/**/*'
-  - '!{AGENTS.md,test.sh,vitest.config.ts}'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - out/**/*
+  - resources/**/*
+  - package.json
+  - license.txt
 asarUnpack:
   - resources/**
 win:

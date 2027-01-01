@@ -29,7 +29,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | M1, fama en avalonianas | También afecta al registro de mazmorras. AlbionOnline-StatisticsAnalysis suma `satchelFame`, que aquí se ignora: es la causa probable. Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
 | Licencia | El proyecto es MIT y `ao-network-revitalized` 4 es GPL-3.0. Resolverlo antes de publicar otro binario |
-| Versión | `package.json` dice 4.1.1, pero la última release es la 4.2.0. Hay que publicar con una versión mayor o el aviso de actualización saldrá siempre |
+| Versión | `package.json` dice 5.0.1, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
 | `AGENTS.md` | No está en git |
 
 ## Cómo está organizado lo nuevo
