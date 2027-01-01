@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { LootCheck, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
+import type { LootCheck, ZoneDetail, RecordSummary } from '../src/preload/dungeon.types'
 import { dungeonDiscordSummary } from '../src/renderer/src/discord-summary.mjs'
 import { checkVerdict } from '../src/renderer/src/loot-view.mjs'
 import { type ExpectedResult, playRecording, readExpectedResult } from './apoyo/reproductor'
@@ -10,27 +10,28 @@ const RECORDING = 'avaloniana-botin.jsonl'
 const DECIMALS = 0
 
 interface ExpectedDungeonResult extends ExpectedResult {
-  dungeon: Partial<ZoneSummary>
+  dungeon: Partial<RecordSummary>
   lootCheck: Array<Record<string, unknown>>
 }
 
 const expected = readExpectedResult(RECORDING) as ExpectedDungeonResult
-let dungeons: Array<ZoneSummary>
+let records: Array<RecordSummary>
 let detail: ZoneDetail
 
 describe('Mazmorra simulada completa, con cofres y comprobación', function () {
   beforeAll(function () {
     startApplication()
     playRecording(RECORDING)
-    dungeons = invokeChannel('get-dungeons')
-    detail = invokeChannel('get-zone-detail', dungeons[0].id)
+    records = invokeChannel('get-records')
+    detail = invokeChannel('get-zone-detail', records[1].id)
   })
 
   it('obtiene los totales de la mazmorra', function () {
-    expect(dungeons).toHaveLength(1)
+    // El más reciente es el camino de Ávalon por el que se sale
+    expect(records).toMatchObject([{ kind: 'openWorld' }, { kind: 'randomDungeon' }])
     const { durationMs, ...totals } = expected.dungeon
-    expect(dungeons[0]).toMatchObject({ ...totals, mode: 'avalonian', isActive: false })
-    expect(dungeons[0].durationMs).toBeCloseTo(durationMs!, DECIMALS)
+    expect(records[1]).toMatchObject({ ...totals, mode: 'avalonian', isActive: false })
+    expect(records[1].durationMs).toBeCloseTo(durationMs!, DECIMALS)
   })
 
   it('obtiene el daño, la curación y lo recibido de cada jugador, con los bosses incluidos', function () {
@@ -56,10 +57,7 @@ describe('Mazmorra simulada completa, con cofres y comprobación', function () {
   })
 
   it('descubre el robo y la cantidad incompleta', function () {
-    const zones: Array<ZoneSummary> = invokeChannel('get-loot-zones')
-    expect(zones).toHaveLength(2)
-
-    const check: LootCheck = invokeChannel('get-loot-check', [zones[0].id, zones[1].id])
+    const check: LootCheck = invokeChannel('get-loot-check', [records[0].id, records[1].id])
     expect(check).toMatchObject({ guildTab: { name: 'Loot', unknownItems: 0 }, missingItems: 2 })
     expect(check.unseenChests).toBe(1)
     expect(checkVerdict(check).text).toBe('Faltan 2 de 6 tipos de objeto')

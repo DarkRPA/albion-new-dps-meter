@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
 import { createCombatDataController } from './data-controller.mjs'
 import { bossDiscordSummary, dungeonDiscordSummary, sessionDiscordSummary } from './discord-summary.mjs'
-import { dungeonFilterOptions, dungeonsHtml, dungeonTypes, filterDungeons } from './dungeons-view.mjs'
+import { dungeonFilterOptions, dungeonTypes, filterDungeons, filterRecordsByTab, recordsHtml } from './dungeons-view.mjs'
 import { clock, esc, exact, famePerHour, finite, fmt, percent, png } from './format.mjs'
 import { fillIcons, icon } from './icons.mjs'
-import { checkVerdict, lootHtml } from './loot-view.mjs'
+import { checkVerdict, comparisonHtml } from './loot-view.mjs'
+import { installTooltip, refreshTooltip } from './tooltip.mjs'
 
 // Este archivo presenta los datos y envía acciones del usuario.
 // data-controller.mjs se encarga de pedir y guardar las respuestas del back-end.
@@ -154,7 +155,7 @@ async function undoReset() {
   if (isRestored) data.invalidate({ reset: true })
 }
 
-// Acción que espera un segundo clic. Incluye sobre qué actúa, para no confirmarla en otra zona o mazmorra.
+// Acción que espera un segundo clic. Incluye sobre qué actúa, para no confirmarla en otro registro.
 let pendingConfirmation = null
 let confirmationTimer
 const confirmationMs = 5000
@@ -188,14 +189,17 @@ function clearConfirmation() {
 }
 
 async function markLootAsChecked() {
-  const selectedIds = data.getSelectedLootZones()
+  const selectedIds = data.getSelectedRecordIds()
   if (!confirmAction('mark-loot-as-checked', selectedIds)) return
   try {
     await api.markLootAsChecked(selectedIds)
+    // La ventana taparía el aviso.
+    data.closeComparison()
     feedback('Botín dado por comprobado')
-    data.invalidate({ areas: ['loot'] })
+    data.invalidate({ areas: ['dungeons', 'loot'] })
   } catch (error) {
     console.error(error)
+    data.closeComparison()
     feedback('No se ha podido guardar la comprobación.')
   }
 }
@@ -525,8 +529,7 @@ function deathMarks(deaths, endMs, scaleMs) {
 const scrollPanelIds = {
   Combate: 'combat-scroll',
   Bosses: 'bosses-view',
-  Mazmorras: 'dungeons-view',
-  Botín: 'loot-view',
+  Registros: 'records-scroll',
   Ajustes: 'settings-view'
 }
 
@@ -543,11 +546,9 @@ function render() {
   node('combat-view').hidden = ui.section !== 'Combate' || !ui.mapReady
   node('bosses-view').hidden = ui.section !== 'Bosses'
   node('settings-view').hidden = ui.section !== 'Ajustes'
-  node('dungeons-view').hidden = ui.section !== 'Mazmorras'
-  node('loot-view').hidden = ui.section !== 'Botín'
+  node('records-view').hidden = ui.section !== 'Registros'
   if (ui.section === 'Bosses') renderBossHistory()
-  if (ui.section === 'Mazmorras') renderDungeons(ui)
-  if (ui.section === 'Botín') renderLoot()
+  if (ui.section === 'Registros') renderRecords(ui)
   markPressedButton('section', ui.section)
   const advanced = root.querySelector('[data-action="advanced"]')
   advanced.classList.toggle('active', ui.advanced)
@@ -591,6 +592,7 @@ function render() {
     main.querySelector(selector)?.focus({ preventScroll: true })
   }
   scrollPanel.scrollTop = scroll
+  refreshTooltip()
 }
 
 function renderCaptureStatus(paused, receiving) {
@@ -626,7 +628,7 @@ function bossAside() {
 
 // Atributo que permite volver a encontrar un botón después de redibujarlo.
 function focusableAttribute(element) {
-  for (const attribute of ['data-dungeon', 'data-loot-zone', 'data-player', 'data-boss-player', 'data-boss', 'data-death', 'data-action']) {
+  for (const attribute of ['data-record', 'data-record-selection', 'data-player', 'data-boss-player', 'data-boss', 'data-death', 'data-action']) {
     if (element.hasAttribute(attribute)) return attribute
   }
   return undefined
@@ -635,32 +637,62 @@ function focusableAttribute(element) {
 // Marca como activo el botón del grupo que tiene el valor elegido.
 function markPressedButton(group, selectedValue) {
   for (const button of root.querySelectorAll(`[data-${group}]`)) {
-    const isSelected = button.dataset[group] === selectedValue
+    const isSelected = button.getAttribute(`data-${group}`) === selectedValue
     button.classList.toggle('active', isSelected)
     button.setAttribute('aria-pressed', isSelected)
   }
 }
 
-function renderDungeons({ dungeonId }) {
-  const dungeons = visibleDungeons()
-  const detailKey = data.zoneDetailKey(dungeonId)
-  const message = 'Todavía no hay mazmorras. Se registran solas al entrar en una.'
-  const html = dungeons?.length
-    ? dungeonsHtml(dungeons, dungeonId, data.read(detailKey), emptyResource(detailKey, 'Este registro ya no está disponible.'), isConfirming('remove-dungeon', [dungeonId]))
-    : emptyList('dungeons', message)
-  put('dungeon-list', html)
+const emptyRecordMessages = {
+  dungeons: 'Todavía no hay mazmorras. Se registran solas al entrar en una.',
+  openWorld: 'Todavía no hay mapas con botín. Se registran solos al abrir un cofre fuera de las mazmorras.'
 }
 
-// Actualiza las opciones del filtro y aplica la elegida. Si su tipo desaparece, vuelve a mostrarlo todo.
-function visibleDungeons() {
-  const dungeons = data.read('dungeons') ?? []
+function renderRecords(ui) {
+  const records = visibleRecords(ui.recordTab)
+  const selectedIds = data.getSelectedRecordIds()
+  const detailKey = data.zoneDetailKey(ui.openRecordId)
+  const html = records.length
+    ? recordsHtml(records, {
+        openId: ui.openRecordId,
+        detail: data.read(detailKey),
+        detailPlaceholder: emptyResource(detailKey, 'Este registro ya no está disponible.'),
+        isConfirming: isConfirming('remove-record', [ui.openRecordId]),
+        selectedIds
+      })
+    : emptyList('records', emptyRecordMessages[ui.recordTab])
+  put('record-list', html)
+  markPressedButton('record-tab', ui.recordTab)
+  announce('selection-status', selectionText(selectedIds.length))
+  root.querySelector('[data-action="compare"]').disabled = !selectedIds.length
+  renderComparison(ui.isComparing, selectedIds)
+}
+
+// Escribir el mismo texto haría que los lectores de pantalla lo repitieran.
+function announce(id, text) {
+  if (node(id).textContent !== text) node(id).textContent = text
+}
+
+function selectionText(count) {
+  if (!count) return 'Elige los registros cuyo botín quieras comparar'
+  return count === 1 ? '1 registro elegido' : `${count} registros elegidos`
+}
+
+// Registros de la pestaña. En la de mazmorras actualiza las opciones del filtro y aplica la elegida.
+// Si su tipo desaparece, vuelve a mostrarlo todo.
+function visibleRecords(tab) {
+  const records = filterRecordsByTab(data.read('records') ?? [], tab)
   const filter = node('dungeon-filter')
-  const types = dungeonTypes(dungeons)
+  if (tab !== 'dungeons') {
+    filter.hidden = true
+    return records
+  }
+  const types = dungeonTypes(records)
   if (!types.includes(dungeonFilter)) dungeonFilter = ''
   put('dungeon-filter', dungeonFilterOptions(types))
   filter.hidden = types.length < 2
   filter.value = dungeonFilter
-  return filterDungeons(dungeons, dungeonFilter)
+  return filterDungeons(records, dungeonFilter)
 }
 
 function handleDungeonFilter(event) {
@@ -668,26 +700,26 @@ function handleDungeonFilter(event) {
   scheduleRender()
 }
 
-function renderLoot() {
-  const zones = data.read('lootZones')
-  if (!zones?.length) {
-    const message = 'Todavía no hay botín. El contenido de cada cofre se guarda solo en cuanto lo abres.'
-    put('loot-content', emptyList('lootZones', message))
+function handleRecordSelection(event) {
+  const { recordSelection } = event.target.dataset
+  if (recordSelection) data.toggleRecord(recordSelection)
+}
+
+function renderComparison(isComparing, selectedIds) {
+  const dialog = node('comparison-dialog')
+  if (!isComparing) {
+    if (dialog.open) dialog.close()
     return
-  }
-  const selectedIds = data.getSelectedLootZones()
-  const details = []
-  for (const zoneId of selectedIds) {
-    const detail = data.read(data.zoneDetailKey(zoneId))
-    if (detail) details.push(detail)
   }
   const checkKey = data.lootCheckKey(selectedIds)
   const check = data.read(checkKey)
-  const placeholder = emptyResource(checkKey, 'La comprobación no está disponible.')
-  put('loot-content', lootHtml(zones, selectedIds, details, check, placeholder, isConfirming('mark-loot-as-checked', selectedIds)))
+  const html = check
+    ? comparisonHtml(data.read('records'), selectedIds, check, isConfirming('mark-loot-as-checked', selectedIds))
+    : emptyResource(checkKey, 'La comprobación no está disponible.')
+  put('comparison-content', html)
   // Región fija para los lectores de pantalla: el aviso visible se vuelve a crear en cada cambio.
-  const verdict = check?.guildTab ? checkVerdict(check).text : ''
-  if (node('loot-status').textContent !== verdict) node('loot-status').textContent = verdict
+  announce('comparison-status', check?.guildTab ? checkVerdict(check).text : '')
+  if (!dialog.open) dialog.showModal()
 }
 
 // Una lista vacía es un resultado correcto; que no haya llegado todavía, o que falle, no.
@@ -772,37 +804,37 @@ async function exportBossHistory() {
   }
 }
 
-// Pulsar la mazmorra abierta la cierra.
-function toggleDungeon(dungeonId) {
-  data.selectDungeon(data.getView().dungeonId === dungeonId ? null : dungeonId)
+// Pulsar el registro abierto lo cierra.
+function toggleRecordDetail(recordId) {
+  data.openRecord(data.getView().openRecordId === recordId ? null : recordId)
 }
 
-async function exportDungeon() {
+async function exportRecord() {
   try {
-    if (await api.exportDungeon(data.getView().dungeonId)) feedback('Mazmorra exportada')
+    if (await api.exportDungeon(data.getView().openRecordId)) feedback('Registro exportado')
   } catch (error) {
     console.error(error)
-    feedback('No se ha podido exportar la mazmorra.')
+    feedback('No se ha podido exportar el registro.')
   }
 }
 
-async function removeDungeon() {
-  const { dungeonId } = data.getView()
-  if (!confirmAction('remove-dungeon', [dungeonId])) return
+async function removeRecord() {
+  const { openRecordId } = data.getView()
+  if (!confirmAction('remove-record', [openRecordId])) return
   try {
-    const isRemoved = await api.removeDungeon(dungeonId)
-    feedback(isRemoved ? 'Mazmorra eliminada' : 'Esa mazmorra no se puede eliminar.')
+    const isRemoved = await api.removeDungeon(openRecordId)
+    feedback(isRemoved ? 'Registro eliminado' : 'Ese registro no se puede eliminar.')
     if (!isRemoved) return
-    data.selectDungeon(null)
+    data.openRecord(null)
     data.invalidate({ areas: ['dungeons', 'loot'] })
   } catch (error) {
     console.error(error)
-    feedback('No se ha podido eliminar la mazmorra.')
+    feedback('No se ha podido eliminar el registro.')
   }
 }
 
-async function copyDungeon() {
-  const detail = data.read(data.zoneDetailKey(data.getView().dungeonId))
+async function copyRecord() {
+  const detail = data.read(data.zoneDetailKey(data.getView().openRecordId))
   if (detail) await copyText(dungeonDiscordSummary(detail))
 }
 
@@ -946,28 +978,36 @@ async function handleClick(event) {
     data.setSection('Bosses')
     return
   }
-  if (button.dataset.dungeon) {
-    toggleDungeon(button.dataset.dungeon)
+  if (button.dataset.record) {
+    toggleRecordDetail(button.dataset.record)
     return
   }
-  if (button.dataset.lootZone) {
-    data.toggleLootZone(button.dataset.lootZone)
+  if (button.dataset.recordTab) {
+    data.setRecordTab(button.dataset.recordTab)
+    return
+  }
+  if (button.dataset.action === 'compare') {
+    data.openComparison()
+    return
+  }
+  if (button.dataset.action === 'close-comparison') {
+    data.closeComparison()
     return
   }
   if (button.dataset.action === 'mark-loot-as-checked') {
     await markLootAsChecked()
     return
   }
-  if (button.dataset.action === 'export-dungeon') {
-    await exportDungeon()
+  if (button.dataset.action === 'export-record') {
+    await exportRecord()
     return
   }
-  if (button.dataset.action === 'remove-dungeon') {
-    await removeDungeon()
+  if (button.dataset.action === 'remove-record') {
+    await removeRecord()
     return
   }
-  if (button.dataset.action === 'copy-dungeon') {
-    await copyDungeon()
+  if (button.dataset.action === 'copy-record') {
+    await copyRecord()
     return
   }
   if (button.dataset.action === 'copy-boss') {
@@ -1131,6 +1171,10 @@ try { savedRowSize = localStorage.getItem(rowSizeStorageKey) || defaultRowSize }
 applyRowSize(savedRowSize, false)
 node('row-size').addEventListener('change', handleRowSizeChange)
 node('dungeon-filter').addEventListener('change', handleDungeonFilter)
+node('record-list').addEventListener('change', handleRecordSelection)
+// También se cierra con Escape, sin pasar por el botón.
+node('comparison-dialog').addEventListener('close', data.closeComparison)
+installTooltip(root, node('item-tooltip'))
 node('check-updates').addEventListener('change', saveUpdatePreference)
 root.addEventListener('error', removeBrokenImage, true)
 

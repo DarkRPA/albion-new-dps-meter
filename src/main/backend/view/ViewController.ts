@@ -30,7 +30,7 @@ import {
   isPaused,
   isReceivingData,
 } from "./SessionQueries";
-import { createDungeonExport, getDungeons, getLootCheck, getLootZones, getZoneDetail } from "./DungeonQueries";
+import { createDungeonExport, getLootCheck, getRecords, getZoneDetail } from "./DungeonQueries";
 import type { CombatDataChanged, UpdateStatus } from "../../../preload/combat.types";
 import type { ZoneDetail } from "../../../preload/dungeon.types";
 import { chooseWindowBounds } from "./WindowPlacement";
@@ -151,7 +151,7 @@ export class ViewController{
       const programTime:ProgramTime = ProgramTime.getInstance();
       if(programTime.programStarted && !programTime.paused) SESSION.changes.registerSessionChange("time");
 
-      if(SESSION.zones.getCurrentVisit()?.isDungeon()) SESSION.zones.registerChange();
+      if(SESSION.zones.isCurrentVisitRecorded()) SESSION.zones.registerChange();
 
       const changes:CombatDataChanged|undefined = SESSION.changes.takeChanges();
       if(changes != undefined) this.sendToWindow("combat-data-changed", changes);
@@ -173,7 +173,7 @@ export class ViewController{
     }
 
     /**
-     * Guarda el registro completo de una mazmorra en el archivo que elija el usuario
+     * Guarda un registro completo en el archivo que elija el usuario
      * @param _event El evento de Electron
      * @param recordId El identificador del registro
      * @returns true si se ha guardado, false si el usuario ha cancelado
@@ -185,7 +185,7 @@ export class ViewController{
 
       //El formato sueco es el de ISO, pero con la hora local: 2027-01-01 21:14
       const startDate:string = new Date(dungeon.startedAt).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
-      const fileName:string = `mazmorra-${startDate.replace(" ", "-").replace(":", "")}.json`;
+      const fileName:string = `registro-${startDate.replace(" ", "-").replace(":", "")}.json`;
       return this.exportToJson(fileName, createDungeonExport(dungeon));
     }
 
@@ -234,8 +234,7 @@ export class ViewController{
       ipcMain.handle("get-boss-player-detail", getBossPlayerDetail);
       ipcMain.handle("export-boss-history", this.exportBossHistory.bind(this));
 
-      ipcMain.handle("get-dungeons", getDungeons);
-      ipcMain.handle("get-loot-zones", getLootZones);
+      ipcMain.handle("get-records", getRecords);
       ipcMain.handle("get-zone-detail", getZoneDetail);
       ipcMain.handle("get-loot-check", getLootCheck);
       ipcMain.handle("mark-loot-as-checked", markLootAsChecked);

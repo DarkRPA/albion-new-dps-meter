@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bossDiscordSummary, sessionDiscordSummary } from '../src/renderer/src/discord-summary.mjs'
-import { dungeonsHtml, dungeonTypes, filterDungeons } from '../src/renderer/src/dungeons-view.mjs'
+import { chestListHtml, dungeonTypes, filterDungeons, filterRecordsByTab, recordsHtml } from '../src/renderer/src/dungeons-view.mjs'
 import { confirmButton } from '../src/renderer/src/format.mjs'
-import { lootHtml } from '../src/renderer/src/loot-view.mjs'
+import { comparisonHtml } from '../src/renderer/src/loot-view.mjs'
 
 const ZONE = { id: 'a', kind: 'randomDungeon', mode: 'solo', startedAt: 0, isChecked: false }
 const CHECK = { items: [], missingItems: 0, pendingItems: 0, unseenChests: 0, unknownItems: 0 }
@@ -14,11 +14,40 @@ describe('Botones que piden confirmación', function () {
   })
 })
 
-describe('Pantalla Botín', function () {
-  it('ofrece dar por comprobadas las zonas elegidas solo si alguna no lo está', function () {
-    expect(lootHtml([ZONE], ['a'], [], CHECK, '', false)).toContain('mark-loot-as-checked')
+describe('Ventana de comparación', function () {
+  it('ofrece dar por comprobados los registros elegidos solo si alguno no lo está', function () {
+    expect(comparisonHtml([ZONE], ['a'], CHECK, false)).toContain('mark-loot-as-checked')
     const checkedZone = { ...ZONE, isChecked: true }
-    expect(lootHtml([checkedZone], ['a'], [], CHECK, '', false)).not.toContain('mark-loot')
+    expect(comparisonHtml([checkedZone], ['a'], CHECK, false)).not.toContain('mark-loot')
+  })
+
+  it('indica de qué registro es cada cofre cuando se comparan varios', function () {
+    const item = {
+      name: 'Runa',
+      quantity: 5,
+      foundQuantity: 0,
+      status: 'missing',
+      sources: [{ recordId: 'b', chestNumber: 2, rarity: 'rare' }]
+    }
+    const road = { ...ZONE, id: 'b', kind: 'openWorld', zoneName: 'Camino' }
+    const check = { ...CHECK, items: [item], missingItems: 1 }
+    expect(comparisonHtml([ZONE, road], ['a', 'b'], check, false)).toContain('Camino: cofre 2')
+    expect(comparisonHtml([ZONE, road], ['b'], check, false)).toContain('<td>Cofre 2</td>')
+  })
+})
+
+describe('Cofres de un registro', function () {
+  const item = { name: 'Runa del gran maestro', tier: 'T7', quantity: 1500 }
+  const chest = { number: 1, rarity: 'legendary', isOpened: true, items: [item], unknownItems: 0 }
+
+  it('muestran icono y cantidad, con el nombre solo en el texto de ayuda', function () {
+    const html: string = chestListHtml([chest])
+    const description = 'Runa del gran maestro (T7) · 1500 unidades'
+    expect(html).toContain('data-rarity="legendary"')
+    expect(html).toContain(`data-tooltip="${description}"`)
+    expect(html).toContain(`aria-label="${description}"`)
+    expect(html).toContain('<b class="item-quantity" aria-hidden="true">1,5 k</b>')
+    expect(html.split('Runa del gran maestro')).toHaveLength(3)
   })
 })
 
@@ -62,7 +91,7 @@ describe('Resúmenes para Discord', function () {
   })
 })
 
-describe('Lista de mazmorras', function () {
+describe('Lista de registros', function () {
   const base = {
     durationMs: 1800000,
     fame: 1000,
@@ -72,6 +101,7 @@ describe('Lista de mazmorras', function () {
     chestsByRarity: {},
     value: { silver: 500, unvaluedItems: 0 }
   }
+  const LIST_STATE = { openId: null, selectedIds: [], detailPlaceholder: '', isConfirming: false }
   const dungeons = [
     { ...base, id: 'a', kind: 'randomDungeon', mode: 'solo' },
     { ...base, id: 'b', kind: 'staticDungeon', mode: 'unknown', zoneName: 'Cueva' },
@@ -85,9 +115,24 @@ describe('Lista de mazmorras', function () {
   })
 
   it('muestra la fama por hora y los totales de lo filtrado', function () {
-    const html: string = dungeonsHtml(filterDungeons(dungeons, 'Mazmorra en solitario'), null, undefined, '', false)
+    const html: string = recordsHtml(filterDungeons(dungeons, 'Mazmorra en solitario'), LIST_STATE)
     expect(html).toContain('<span>Mazmorras<b>2</b></span>')
     expect(html).toContain('01:00:00')
     expect(html).toContain('<span>Fama/h<b class="red">2 k</b></span>')
+  })
+
+  it('separa las mazmorras del mundo abierto', function () {
+    const road = { ...base, id: 'd', kind: 'openWorld', mode: 'unknown', zoneName: 'Camino' }
+    expect(filterRecordsByTab([...dungeons, road], 'dungeons')).toEqual(dungeons)
+    expect(filterRecordsByTab([...dungeons, road], 'openWorld')).toEqual([road])
+    expect(recordsHtml([road], LIST_STATE)).toContain('<span>Mapas<b>1</b></span>')
+  })
+
+  it('solo se pueden elegir los registros con botín', function () {
+    const records = [{ ...dungeons[0], hasLoot: true }, { ...dungeons[1], hasLoot: false }]
+    const html: string = recordsHtml(records, { ...LIST_STATE, selectedIds: ['a'] })
+    expect(html).toContain('data-record-selection="a"')
+    expect(html).toContain(' checked ')
+    expect(html).not.toContain('data-record-selection="b"')
   })
 })

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Módulo JavaScript vanilla; no admite anotaciones de retorno TypeScript. */
-// Pantalla Mazmorras y textos de las zonas que comparte con Botín. Solo presenta lo que calcula main.
+// Pantalla Registros y textos de las zonas que comparte con la ventana de comparación. Solo presenta lo que calcula main.
 import { clock, confirmButton, esc, exact, famePerHour, fmt, percent, png } from './format.mjs'
 
 export const rarityLabels = {
@@ -80,41 +80,62 @@ export function zoneDate({ startedAt }) {
   })
 }
 
+export function filterRecordsByTab(records, tab) {
+  const filteredRecords = []
+  for (const record of records) {
+    const isOpenWorld = record.kind === 'openWorld'
+    if (isOpenWorld === (tab === 'openWorld')) filteredRecords.push(record)
+  }
+  return filteredRecords
+}
+
 // detailPlaceholder se muestra mientras no haya detalle: cargando o con un error.
-// isConfirming indica que se espera el segundo clic para eliminar la mazmorra abierta.
-export function dungeonsHtml(dungeons, openId, detail, detailPlaceholder, isConfirming) {
-  let html = dungeonTotals(dungeons)
-  for (const dungeon of dungeons) {
-    html += dungeonRecord(dungeon, dungeon.id === openId, detail ? dungeonDetail(detail, isConfirming) : detailPlaceholder)
+// isConfirming indica que se espera el segundo clic para eliminar el registro abierto.
+export function recordsHtml(records, { openId, detail, detailPlaceholder, isConfirming, selectedIds }) {
+  let html = recordTotals(records)
+  for (const record of records) {
+    const isOpen = record.id === openId
+    const detailHtml = detail ? recordDetail(detail, isConfirming) : detailPlaceholder
+    html += recordCard(record, selectedIds.includes(record.id), isOpen, isOpen ? detailHtml : '')
   }
   return html
 }
 
-function dungeonTotals(dungeons) {
+// Solo recibe registros de una misma pestaña.
+function recordTotals(records) {
   const totals = { durationMs: 0, fame: 0, silver: 0, unvaluedItems: 0 }
-  for (const { durationMs, fame, value } of dungeons) {
+  for (const { durationMs, fame, value } of records) {
     totals.durationMs += durationMs
     totals.fame += fame
     totals.silver += value.silver
     totals.unvaluedItems += value.unvaluedItems
   }
-  return `<div class="record-facts list-totals"><span>Mazmorras<b>${exact(dungeons.length)}</b></span><span>Tiempo<b>${clock(totals.durationMs)}</b></span>${fameFacts(totals)}<span>Valor aprox.<b class="gold">${fmt(totals.silver)}</b>${unvaluedNote(totals)}</span></div>`
+  const label = records[0]?.kind === 'openWorld' ? 'Mapas' : 'Mazmorras'
+  return `<div class="record-facts list-totals"><span>${label}<b>${exact(records.length)}</b></span><span>Tiempo<b>${clock(totals.durationMs)}</b></span>${fameFacts(totals)}<span>Valor aprox.<b class="gold">${fmt(totals.silver)}</b>${unvaluedNote(totals)}</span></div>`
 }
 
 function fameFacts({ fame, durationMs }) {
   return `<span>Fama<b class="red">${fmt(fame)}</b></span><span>Fama/h<b class="red">${fmt(famePerHour(fame, durationMs))}</b></span>`
 }
 
-function dungeonRecord(dungeon, isOpen, detailHtml) {
-  const state = dungeon.isActive ? '<span class="green">En curso</span> · ' : ''
-  const floors = dungeon.floors > 1 ? ` · ${dungeon.floors} pisos` : ''
-  return `<section class="boss-record"><div class="heading"><h3><button class="boss-title" data-dungeon="${esc(dungeon.id)}" aria-expanded="${isOpen}">${esc(zoneTitle(dungeon))}</button></h3><span class="muted small">${state}${esc(zoneDate(dungeon))}${floors}</span></div>${dungeonFacts(dungeon)}${isOpen ? detailHtml : ''}</section>`
+function recordCard(record, isSelected, isOpen, detailHtml) {
+  const state = record.isActive ? '<span class="green">En curso</span> · ' : ''
+  const floors = record.floors > 1 ? ` · ${record.floors} pisos` : ''
+  const checked = record.isChecked ? ' · Botín comprobado' : ''
+  return `<section class="boss-record"><div class="heading"><div class="record-title">${selectionBox(record, isSelected)}<h3><button class="boss-title" data-record="${esc(record.id)}" aria-expanded="${isOpen}">${esc(zoneTitle(record))}</button></h3></div><span class="muted small">${state}${esc(zoneDate(record))}${floors}${checked}</span></div>${recordFacts(record)}${detailHtml}</section>`
 }
 
-function dungeonFacts(dungeon) {
-  const { durationMs, crediFame, totalChests, openedChests, value } = dungeon
+// Sin botín no hay nada que comparar.
+function selectionBox(record, isSelected) {
+  if (!record.hasLoot) return ''
+  const label = `Comparar el botín de ${zoneTitle(record)}, ${zoneDate(record)}`
+  return `<input type="checkbox" data-record-selection="${esc(record.id)}"${isSelected ? ' checked' : ''} aria-label="${esc(label)}" title="Elegir para comparar" />`
+}
+
+function recordFacts(record) {
+  const { durationMs, crediFame, totalChests, openedChests, value } = record
   const chests = totalChests ? `${openedChests} de ${totalChests} abiertos` : 'ninguno'
-  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span>${fameFacts(dungeon)}<span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b>${unvaluedNote(value)}</span></div>${rarityLine(dungeon.chestsByRarity)}`
+  return `<div class="record-facts"><span>Tiempo<b>${clock(durationMs)}</b></span>${fameFacts(record)}<span>Credifama<b class="gold">${fmt(crediFame)}</b></span><span>Cofres<b>${chests}</b></span><span title="Suma del valor estimado por Albion para lo que había en los cofres que has abierto">Valor aprox.<b class="gold">${fmt(value.silver)}</b>${unvaluedNote(value)}</span></div>${rarityLine(record.chestsByRarity)}`
 }
 
 // Sin este aviso, el total parecería completo.
@@ -136,12 +157,12 @@ export function chestCount(rarity, count) {
   return `${count} ${count === 1 ? rarityLabels[rarity] : rarityPlurals[rarity]}`
 }
 
-function dungeonDetail(detail, isConfirming) {
-  // La mazmorra en curso sigue cambiando, así que no se puede eliminar.
+function recordDetail(detail, isConfirming) {
+  // El registro en curso sigue cambiando, así que no se puede eliminar.
   const removeButton = detail.isActive
     ? ''
-    : confirmButton('remove-dungeon', 'Eliminar', 'Pulsa otra vez para eliminar', isConfirming)
-  return `<div class="record-tools"><button class="tool" data-action="export-dungeon">Exportar a JSON</button><button class="tool" data-action="copy-dungeon">Copiar para Discord</button>${removeButton}</div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
+    : confirmButton('remove-record', 'Eliminar', 'Pulsa otra vez para eliminar', isConfirming)
+  return `<div class="record-tools"><button class="tool" data-action="export-record">Exportar a JSON</button><button class="tool" data-action="copy-record">Copiar para Discord</button>${removeButton}</div>${partySection(detail.players)}${eventSection(detail)}${chestSection(detail)}`
 }
 
 export function totalOf(players, field) {
@@ -209,7 +230,7 @@ function chestSection({ chests }) {
 export function chestListHtml(chests) {
   let html = ''
   for (const chest of chests) {
-    html += `<article class="chest" data-rarity="${chest.rarity}"><h4>Cofre ${chest.number} <span class="muted">· ${rarityLabels[chest.rarity]}</span></h4>${chestContent(chest)}</article>`
+    html += `<article class="chest" data-rarity="${chest.rarity}"><h4>Cofre ${chest.number} <span class="muted">· <span class="rarity-name">${rarityLabels[chest.rarity]}</span></span></h4>${chestContent(chest)}</article>`
   }
   return `<div class="chest-list">${html}</div>`
 }
@@ -218,12 +239,21 @@ function chestContent({ isOpened, items, unknownItems }) {
   if (!items) {
     return `<p class="muted">${isOpened ? 'Abierto, pero no has visto su contenido.' : 'Sin abrir.'}</p>`
   }
-  let rows = ''
-  for (const item of items) {
-    rows += `<li>${itemImage(item)}<span>${esc(itemLabel(item))}</span><b>×${exact(item.quantity)}</b></li>`
-  }
   const warning = unknownItems ? `<p class="red">${unidentifiedItems(unknownItems)}</p>` : ''
-  return `${rows ? `<ul>${rows}</ul>` : '<p class="muted">Sin objetos que registrar.</p>'}${warning}`
+  return `${items.length ? itemGrid(items) : '<p class="muted">Sin objetos que registrar.</p>'}${warning}`
+}
+
+function itemGrid(items) {
+  let slots = ''
+  for (const item of items) slots += itemSlot(item)
+  return `<ul class="item-grid">${slots}</ul>`
+}
+
+// Como en el juego: el icono con la cantidad en la esquina. El nombre aparece al pasar el ratón.
+function itemSlot(item) {
+  const units = item.quantity === 1 ? 'unidad' : 'unidades'
+  const description = esc(`${itemLabel(item)} · ${exact(item.quantity)} ${units}`)
+  return `<li class="item-slot" data-tooltip="${description}"><span role="img" aria-label="${description}">${itemImage(item)}</span><b class="item-quantity" aria-hidden="true">${fmt(item.quantity)}</b></li>`
 }
 
 export function unidentifiedItems(count) {

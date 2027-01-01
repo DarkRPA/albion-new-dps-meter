@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DungeonRecorder } from '../src/main/backend/capture/DungeonRecorder'
 import { SESSION } from '../src/main/backend/session'
-import type { ZoneDetail, ZoneEventType, ZoneSummary } from '../src/preload/dungeon.types'
+import type { ZoneDetail, ZoneEventType, RecordSummary } from '../src/preload/dungeon.types'
 import { app, saveDialogState } from './apoyo/electronSimulado'
 import {
   advanceTime,
@@ -35,8 +35,12 @@ afterEach(function restoreMocks() {
   saveDialogState.filePath = undefined
 })
 
-function getDungeons(): Array<ZoneSummary> {
-  return invokeChannel('get-dungeons')
+function getDungeons(): Array<RecordSummary> {
+  const dungeons: Array<RecordSummary> = []
+  for (const record of invokeChannel<Array<RecordSummary>>('get-records')) {
+    if (record.kind != 'openWorld') dungeons.push(record)
+  }
+  return dungeons
 }
 
 function getDetail(position: number = 0): ZoneDetail {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION } from '../src/main/backend/session'
-import type { LootCheck, LootZoneSummary, ZoneDetail, ZoneSummary } from '../src/preload/dungeon.types'
+import type { LootCheck, RecordSummary, ZoneDetail } from '../src/preload/dungeon.types'
 import {
   AVALONIAN_ROAD,
   emitEvent,
@@ -53,8 +53,13 @@ function openGuildTab(items: Array<TestItem>, tabGuid: string = LOOT_TAB): void 
   openContainer(VAULT_ID, depositedItems, tabGuid)
 }
 
-function getZones(): Array<LootZoneSummary> {
-  return invokeChannel('get-loot-zones')
+/** Los registros que se pueden comparar con el cofre del gremio */
+function getZones(): Array<RecordSummary> {
+  const zones: Array<RecordSummary> = []
+  for (const record of invokeChannel<Array<RecordSummary>>('get-records')) {
+    if (record.hasLoot) zones.push(record)
+  }
+  return zones
 }
 
 function getChests(): ZoneDetail['chests'] {
@@ -138,7 +143,7 @@ describe('Contenido de los cofres', function () {
 
     expect(getZones()).toHaveLength(1)
     expect(getZones()[0]).toMatchObject({ kind: 'openWorld', zoneName: 'Ouyos-Aoeuam' })
-    expect(invokeChannel<Array<ZoneSummary>>('get-dungeons')).toHaveLength(1)
+    expect(invokeChannel<Array<RecordSummary>>('get-records')).toHaveLength(2)
   })
 
   it('se guarda en disco al verlo, sin esperar a salir', function () {
@@ -290,45 +295,33 @@ describe('Fiabilidad de la comprobación', function () {
   })
 })
 
-describe('Zonas que se proponen para comprobar', function () {
+describe('Zonas pendientes de comprobar', function () {
   const HOUR: number = 60 * 60 * 1000
   const SECOND_DUNGEON = '@RANDOMDUNGEON@99999999-9999-9999-9999-999999999999'
 
-  /** Lo que se ve al abrir la pantalla Botín sin tocar nada */
-  function checkProposed(): LootCheck {
-    const ids: Array<string> = []
-    for (const zone of getZones()) {
-      if (zone.isProposed) ids.push(zone.id)
-    }
-    return invokeChannel('get-loot-check', ids)
-  }
-
-  it('una zona ya comprobada no vuelve a salir en rojo al vaciar la pestaña', function () {
+  it('una zona deja de estar pendiente al comprobarse que está todo', function () {
     lootChest([STAFF])
     openGuildTab([STAFF])
-    expect(checkProposed()).toMatchObject({ missingItems: 0, pendingItems: 0 })
-    expect(getZones()[0]).toMatchObject({ isChecked: true, isProposed: true })
-
-    advanceDate(1000)
-    joinMap(SECOND_DUNGEON)
-    lootChest([RUNES])
-    openGuildTab([RUNES])
-    expect(checkProposed()).toMatchObject({ missingItems: 0, items: [{ itemId: RUNE_ITEM_ID }] })
+    expect(getZones()[0]).toMatchObject({ isChecked: false, isAwaitingCheck: true })
+    expect(checkAll()).toMatchObject({ missingItems: 0, pendingItems: 0 })
+    expect(getZones()[0]).toMatchObject({ isChecked: true, isAwaitingCheck: false })
   })
 
-  it('el botín sin comprobar se sigue proponiendo al reabrir la aplicación', function () {
+  it('el botín sin comprobar sigue pendiente al reabrir la aplicación', function () {
     lootChest([STAFF])
     SESSION.zones.reload()
-    joinMap(SECOND_DUNGEON)
-    lootChest([RUNES])
-    openGuildTab([RUNES])
-    expect(checkProposed()).toMatchObject({ missingItems: 1, items: [{ itemId: STAFF_ITEM_ID }, {}] })
+    expect(getZones()[0].isAwaitingCheck).toBe(true)
+  })
+
+  it('una mazmorra sin cofres abiertos no está pendiente ni se puede comparar', function () {
+    const records: Array<RecordSummary> = invokeChannel('get-records')
+    expect(records[0]).toMatchObject({ hasLoot: false, isAwaitingCheck: false })
   })
 
   it('recuerda en disco que una zona está comprobada', function () {
     lootChest([STAFF])
     openGuildTab([STAFF])
-    checkProposed()
+    checkAll()
     SESSION.zones.reload()
     expect(getZones()[0].isChecked).toBe(true)
   })
@@ -348,20 +341,20 @@ describe('Zonas que se proponen para comprobar', function () {
   it('no da por comprobada una zona si falta o sobra algo', function () {
     lootChest([RUNES])
     openGuildTab([])
-    checkProposed()
+    checkAll()
     expect(getZones()[0].isChecked).toBe(false)
     openGuildTab([{ ...RUNES, quantity: 99 }])
-    checkProposed()
+    checkAll()
     expect(getZones()[0].isChecked).toBe(false)
   })
 
-  it('deja de proponer lo que lleva más de 12 horas sin comprobarse si hay algo más nuevo', function () {
+  it('lo que lleva más de 12 horas sin comprobarse deja de estar pendiente', function () {
     lootChest([STAFF])
     advanceDate(13 * HOUR)
     joinMap(OPEN_WORLD_MAP)
     joinMap(SECOND_DUNGEON)
     lootChest([RUNES])
-    expect(checkProposed().items).toHaveLength(1)
+    expect(getZones()).toMatchObject([{ isAwaitingCheck: true }, { isAwaitingCheck: false }])
   })
 
   it('cuenta una vez el cofre de un mapa abierto al que se vuelve enseguida, y dos si es al cabo de horas', function () {

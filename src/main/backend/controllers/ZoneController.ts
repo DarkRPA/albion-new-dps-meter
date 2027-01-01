@@ -35,6 +35,13 @@ export class ZoneController{
     }
 
     /**
+     * @returns true si la zona actual aparece entre los registros, así que su tiempo sigue avanzando en la lista
+     */
+    public isCurrentVisitRecorded():boolean{
+        return this.currentVisit != undefined && isWorthKeeping(this.currentVisit);
+    }
+
+    /**
      * Coloca al jugador local en una zona y termina la visita anterior, salvo que sea la misma
      * @param mapId El ID del mapa que envía Albion
      */

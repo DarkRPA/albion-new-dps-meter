@@ -27,11 +27,8 @@
               <button data-section="Bosses" aria-label="Bosses" aria-pressed="false">
                 <span data-icon="skull"></span><span class="rail-label">Bosses</span>
               </button>
-              <button data-section="Mazmorras" aria-label="Mazmorras" aria-pressed="false">
-                <span data-icon="dungeon"></span><span class="rail-label">Mazmorras</span>
-              </button>
-              <button data-section="Botín" aria-label="Botín" aria-pressed="false">
-                <span data-icon="chest"></span><span class="rail-label">Botín</span>
+              <button data-section="Registros" aria-label="Registros" aria-pressed="false">
+                <span data-icon="dungeon"></span><span class="rail-label">Registros</span>
               </button>
               <button data-section="Ajustes" aria-label="Ajustes" aria-pressed="false">
                 <span data-icon="settings"></span><span class="rail-label">Ajustes</span>
@@ -119,25 +116,35 @@
                 </div>
                 <div id="boss-history"></div>
               </section>
-              <section id="dungeons-view" hidden>
-                <div class="heading">
-                  <div>
-                    <span class="eyebrow">Registro</span>
-                    <h2>Mazmorras</h2>
+              <section id="records-view" hidden>
+                <div id="records-scroll">
+                  <div class="heading">
+                    <div>
+                      <span class="eyebrow">Mazmorras y botín</span>
+                      <h2>Registros</h2>
+                    </div>
+                    <div class="boss-tools">
+                      <select id="dungeon-filter" class="list-filter" aria-label="Tipo de mazmorra" hidden></select>
+                      <div class="switches" role="group" aria-label="Lugar">
+                        <button data-record-tab="dungeons" class="active" aria-pressed="true">Mazmorras</button
+                        ><button data-record-tab="openWorld" aria-pressed="false">Mundo abierto</button>
+                      </div>
+                    </div>
                   </div>
-                  <select id="dungeon-filter" class="list-filter" aria-label="Tipo de mazmorra" hidden></select>
+                  <div id="record-list"></div>
                 </div>
-                <div id="dungeon-list"></div>
-              </section>
-              <section id="loot-view" hidden>
-                <div class="heading">
-                  <div>
-                    <span class="eyebrow">Cofres abiertos</span>
-                    <h2>Botín</h2>
+                <footer class="commands">
+                  <span id="selection-status" class="muted small" role="status"></span>
+                  <button class="compare-button" data-action="compare" disabled><span data-icon="chest"></span>Comparar</button>
+                </footer>
+                <dialog id="comparison-dialog" aria-labelledby="comparison-title">
+                  <div class="heading">
+                    <h2 id="comparison-title">Comparar con el cofre del gremio</h2>
+                    <button class="tool" data-action="close-comparison">Cerrar</button>
                   </div>
-                </div>
-                <p id="loot-status" class="sr-label" role="status"></p>
-                <div id="loot-content"></div>
+                  <p id="comparison-status" class="sr-label" role="status"></p>
+                  <div id="comparison-content"></div>
+                </dialog>
               </section>
               <section id="settings-view" hidden>
                 <div class="heading">
@@ -193,6 +200,7 @@
             </main>
           </div>
         </div>
+        <div id="item-tooltip" role="tooltip" hidden></div>
         <p id="feedback" role="status" aria-live="polite" hidden></p>
         <div class="copy-fallback" id="copy-fallback" hidden>
           <label

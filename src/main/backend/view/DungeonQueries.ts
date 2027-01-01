@@ -1,42 +1,18 @@
 import type { IpcMainInvokeEvent } from "electron";
-import type { ChestRarity, LootCheck, LootZoneSummary, ZoneDetail, ZoneRecord, ZoneSummary } from "../../../preload/dungeon.types";
+import type { ChestRarity, LootCheck, RecordSummary, ZoneDetail, ZoneRecord } from "../../../preload/dungeon.types";
 import { calculateLootValue } from "../models/loot/LootComparison";
-import { isAwaitingCheck, isLootChecked, proposeZones } from "../models/loot/LootProposal";
+import { isAwaitingCheck, isLootChecked } from "../models/loot/LootProposal";
 import { SESSION } from "../session";
 
 /* Consultas de la interfaz sobre las mazmorras y el botín. Ninguna modifica nada */
 
 /**
- * @returns Los resúmenes de las mazmorras, primero la más reciente
+ * @returns Los resúmenes de todos los registros, también los de fuera de las mazmorras, primero el más reciente
  */
-export function getDungeons():Array<ZoneSummary>{
-  const summaries:Array<ZoneSummary> = [];
+export function getRecords():Array<RecordSummary>{
+  const summaries:Array<RecordSummary> = [];
   for(const record of SESSION.zones.getRecords()){
-    if(record.kind != "openWorld") summaries.push(summarizeRecord(record));
-  }
-  return summaries;
-}
-
-/**
- * @returns Los resúmenes de las zonas con botín: aquellas en las que se ha visto algún cofre por dentro y las mazmorras en las
- * que alguien ha abierto alguno
- */
-export function getLootZones():Array<LootZoneSummary>{
-  const lootRecords:Array<ZoneRecord> = [];
-  for(const record of SESSION.zones.getRecords()){
-    const { openedChests, readChests } = summarizeRecord(record);
-    if(readChests > 0 || (record.kind != "openWorld" && openedChests > 0)) lootRecords.push(record);
-  }
-
-  const proposedRecords:Array<ZoneRecord> = proposeZones(lootRecords);
-  const summaries:Array<LootZoneSummary> = [];
-  for(const record of lootRecords){
-    summaries.push({
-      ...summarizeRecord(record),
-      isChecked: isLootChecked(record),
-      isAwaitingCheck: isAwaitingCheck(record),
-      isProposed: proposedRecords.includes(record),
-    });
+    summaries.push(summarizeRecord(record));
   }
   return summaries;
 }
@@ -60,7 +36,7 @@ export function getLootCheck(_event:IpcMainInvokeEvent, recordIds:Array<string>)
   return SESSION.loot.checkLoot(recordIds);
 }
 
-function summarizeRecord(record:ZoneRecord):ZoneSummary{
+function summarizeRecord(record:ZoneRecord):RecordSummary{
   const { id, kind, mode, zoneName, startedAt, durationMs, isActive, floors, fame, crediFame, chests } = record;
   const chestsByRarity:Record<ChestRarity, number> = { common: 0, uncommon: 0, rare: 0, legendary: 0, unknown: 0 };
   let openedChests:number = 0;
@@ -70,6 +46,7 @@ function summarizeRecord(record:ZoneRecord):ZoneSummary{
     if(chest.isOpened) openedChests++;
     if(chest.items != undefined) readChests++;
   }
+  const hasLoot:boolean = openedChests > 0;
 
   return {
     id, kind, mode, zoneName, startedAt, durationMs, isActive, floors, fame, crediFame,
@@ -78,6 +55,9 @@ function summarizeRecord(record:ZoneRecord):ZoneSummary{
     readChests,
     chestsByRarity,
     value: calculateLootValue(chests),
+    hasLoot,
+    isChecked: isLootChecked(record),
+    isAwaitingCheck: hasLoot && isAwaitingCheck(record),
   };
 }
 

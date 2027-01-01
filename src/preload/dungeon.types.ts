@@ -95,7 +95,7 @@ export interface LootValue {
   /** Montones cuyo valor no ha indicado Albion. */
   unvaluedItems: number;
 }
-export interface ZoneSummary
+export interface RecordSummary
   extends Omit<ZoneRecord, "players" | "events" | "chests" | "checkedAt"> {
   totalChests: number;
   openedChests: number;
@@ -103,14 +103,12 @@ export interface ZoneSummary
   readChests: number;
   chestsByRarity: Record<ChestRarity, number>;
   value: LootValue;
-}
-export interface LootZoneSummary extends ZoneSummary {
+  /** Si tiene botín que se pueda comparar con el cofre del gremio. */
+  hasLoot: boolean;
   /** Si ya se comprobó que su botín estaba en el gremio. */
   isChecked: boolean;
   /** Si es reciente y su botín aún no se ha comprobado. */
   isAwaitingCheck: boolean;
-  /** Si conviene comprobarla ahora. */
-  isProposed: boolean;
 }
 export interface ZoneDetail extends ZoneRecord {
   value: LootValue;

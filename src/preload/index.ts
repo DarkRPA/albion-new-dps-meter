@@ -14,7 +14,7 @@ import type {
   Unsubscribe,
   UpdateStatus,
 } from "./combat.types";
-import type { LootCheck, LootZoneSummary, ZoneDetail, ZoneSummary } from "./dungeon.types";
+import type { LootCheck, RecordSummary, ZoneDetail } from "./dungeon.types";
 
 interface NoticeListener<T> {
   (data: T): void;
@@ -136,13 +136,9 @@ export const mainApi = {
     return ipcRenderer.invoke("export-boss-history");
   },
 
-  // Mazmorras y botín, también los de sesiones anteriores. Primero lo más reciente.
-  getDungeons(): Promise<ZoneSummary[]> {
-    return ipcRenderer.invoke("get-dungeons");
-  },
-  /** Zonas con botín, sean o no mazmorras. */
-  getLootZones(): Promise<LootZoneSummary[]> {
-    return ipcRenderer.invoke("get-loot-zones");
+  // Registros de mazmorras y de otros mapas con botín, también los de sesiones anteriores. Primero lo más reciente.
+  getRecords(): Promise<RecordSummary[]> {
+    return ipcRenderer.invoke("get-records");
   },
   getZoneDetail(recordId: string): Promise<ZoneDetail | undefined> {
     return ipcRenderer.invoke("get-zone-detail", recordId);
@@ -151,7 +147,7 @@ export const mainApi = {
   getLootCheck(recordIds: string[]): Promise<LootCheck> {
     return ipcRenderer.invoke("get-loot-check", recordIds);
   },
-  /** Deja de proponer esas zonas aunque falte algo. */
+  /** Da por comprobadas esas zonas aunque falte algo. */
   markLootAsChecked(recordIds: string[]): Promise<void> {
     return ipcRenderer.invoke("mark-loot-as-checked", recordIds);
   },

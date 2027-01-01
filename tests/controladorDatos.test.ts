@@ -126,73 +126,74 @@ describe('Consultas de la interfaz', function () {
   })
 })
 
-interface StoredZone {
+interface StoredRecord {
   id: string
-  isProposed: boolean
+  hasLoot: boolean
 }
 
-describe('Pantallas con registros guardados', function () {
-  const storedZones: Array<StoredZone> = [
-    { id: 'nueva', isProposed: true },
-    { id: 'antigua', isProposed: false }
-  ]
-  const requestedChecks: Array<Array<string>> = []
-  const api = {
-    async getLootZones(): Promise<Array<StoredZone>> {
-      return storedZones
-    },
-    async getLootCheck(recordIds: Array<string>): Promise<{ items: [] }> {
-      requestedChecks.push(recordIds)
+describe('Pantalla Registros', function () {
+  class RecordsApi {
+    public records: Array<StoredRecord> = [
+      { id: 'mazmorra', hasLoot: true },
+      { id: 'mapa', hasLoot: true },
+      { id: 'sin-botin', hasLoot: false }
+    ]
+    public readonly requestedChecks: Array<Array<string>> = []
+
+    public async getRecords(): Promise<Array<StoredRecord>> {
+      return [...this.records]
+    }
+    public async getLootCheck(recordIds: Array<string>): Promise<{ items: [] }> {
+      this.requestedChecks.push(recordIds)
       return { items: [] }
-    },
-    async getZoneDetail(recordId: string): Promise<{ id: string }> {
-      return { id: recordId }
     }
   }
 
-  it('se pueden consultar sin haber entrado en ningún mapa, con la zona más reciente elegida', async function () {
+  async function openRecords(api: RecordsApi): Promise<ReturnType<typeof createCombatDataController>> {
     const controller = createCombatDataController(api)
     controller.start()
-    await controller.setSection('Botín')
+    await controller.setSection('Registros')
     await finishPendingRequests()
+    return controller
+  }
+
+  it('se puede consultar sin haber entrado en ningún mapa y sin nada elegido', async function () {
+    const api = new RecordsApi()
+    const controller = await openRecords(api)
 
     expect(controller.getView().mapReady).toBe(false)
-    expect(controller.getSelectedLootZones()).toEqual(['nueva'])
-    expect(controller.read(controller.zoneDetailKey('nueva'))).toEqual({ id: 'nueva' })
+    expect(controller.read('records')).toHaveLength(3)
+    expect(controller.getSelectedRecordIds()).toEqual([])
+    controller.openComparison()
+    expect(controller.getView().isComparing).toBe(false)
   })
 
-  it('comprueban las zonas que elige el usuario', async function () {
-    const controller = createCombatDataController(api)
-    controller.start()
-    await controller.setSection('Botín')
+  it('conserva la selección al cambiar de pestaña y solo compara al pedirlo', async function () {
+    const api = new RecordsApi()
+    const controller = await openRecords(api)
+    controller.toggleRecord('mapa')
+    controller.setRecordTab('openWorld')
+    controller.toggleRecord('mazmorra')
     await finishPendingRequests()
-    await controller.toggleLootZone('antigua')
-    await controller.toggleLootZone('nueva')
+    expect(api.requestedChecks).toEqual([])
 
-    expect(requestedChecks).toContainEqual(['nueva', 'antigua'])
-    expect(requestedChecks.at(-1)).toEqual(['antigua'])
-  })
+    await controller.openComparison()
+    expect(api.requestedChecks).toEqual([['mazmorra', 'mapa']])
 
-  it('eligen las zonas propuestas, también las que aparecen tras cambiar la selección', async function () {
-    const zones: Array<StoredZone> = [
-      { id: 'b', isProposed: true },
-      { id: 'a', isProposed: true },
-      { id: 'ayer', isProposed: false }
-    ]
-    const controller = createCombatDataController({
-      ...api,
-      async getLootZones() {
-        return [...zones]
-      }
-    })
-    controller.start()
-    await controller.setSection('Botín')
-    await finishPendingRequests()
-    expect(controller.getSelectedLootZones()).toEqual(['b', 'a'])
-
-    await controller.toggleLootZone('a')
-    zones.unshift({ id: 'c', isProposed: true })
+    controller.closeComparison()
     await controller.invalidate({ areas: ['loot'] })
-    expect(controller.getSelectedLootZones()).toEqual(['c', 'b'])
+    expect(api.requestedChecks).toHaveLength(1)
+  })
+
+  it('no elige registros sin botín, y olvida los eliminados', async function () {
+    const api = new RecordsApi()
+    const controller = await openRecords(api)
+    controller.toggleRecord('sin-botin')
+    controller.toggleRecord('mapa')
+    expect(controller.getSelectedRecordIds()).toEqual(['mapa'])
+
+    api.records = [{ id: 'mazmorra', hasLoot: true }]
+    await controller.invalidate({ areas: ['dungeons'] })
+    expect(controller.getSelectedRecordIds()).toEqual([])
   })
 })

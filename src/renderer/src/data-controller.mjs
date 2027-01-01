@@ -14,9 +14,10 @@ function ignoreNotification() {
   // Quien crea el controlador puede no necesitar todos los avisos.
 }
 
-const SECTIONS = ['Combate', 'Bosses', 'Mazmorras', 'Botín', 'Ajustes']
+const SECTIONS = ['Combate', 'Bosses', 'Registros', 'Ajustes']
 // Leen registros guardados en disco, así que no hace falta haber entrado en ningún mapa.
-const STORED_SECTIONS = ['Mazmorras', 'Botín']
+const STORED_SECTIONS = ['Registros']
+const RECORD_TABS = ['dungeons', 'openWorld']
 
 export function createCombatDataController(
   api,
@@ -30,10 +31,12 @@ export function createCombatDataController(
     // Boss terminado que se está consultando y jugador del que se muestra el detalle.
     bossId: null,
     bossPlayer: null,
-    // Mazmorra cuyo detalle está abierto.
-    dungeonId: null,
-    // Zonas que el usuario ha añadido (true) o quitado (false) de la comprobación del botín.
-    lootZoneChoices: {}
+    // Registro cuyo detalle está abierto.
+    openRecordId: null,
+    recordTab: 'dungeons',
+    // Registros elegidos para comparar su botín con el cofre del gremio, de cualquiera de las dos pestañas.
+    selectedRecordIds: [],
+    isComparing: false
   }
   // Una entrada por dato global o por combinación de jugador y tipo de dato.
   // value: última respuesta; status: estado de carga para la interfaz.
@@ -93,10 +96,11 @@ export function createCombatDataController(
     return { key: lootCheckKey(recordIds), method: 'getLootCheck', args: [recordIds], area: 'loot' }
   }
 
-  function getSelectedLootZones() {
+  // Solo los que siguen existiendo, en el orden de la lista.
+  function getSelectedRecordIds() {
     const selectedIds = []
-    for (const { id, isProposed } of resources.get('lootZones')?.value ?? []) {
-      if (ui.lootZoneChoices[id] ?? isProposed) selectedIds.push(id)
+    for (const { id, hasLoot } of resources.get('records')?.value ?? []) {
+      if (hasLoot && ui.selectedRecordIds.includes(id)) selectedIds.push(id)
     }
     return selectedIds
   }
@@ -129,16 +133,10 @@ export function createCombatDataController(
       if (ui.bossId !== null && ui.bossPlayer) list.push(bossDetail(ui.bossId, ui.bossPlayer))
       return list
     }
-    if (ui.section === 'Mazmorras') {
-      const list = [scalar('dungeons', 'getDungeons'), ...controls]
-      if (ui.dungeonId !== null) list.push(zoneDetail(ui.dungeonId))
-      return list
-    }
-    if (ui.section === 'Botín') {
-      const recordIds = getSelectedLootZones()
-      const list = [{ key: 'lootZones', method: 'getLootZones', args: [], area: 'loot' }, ...controls]
-      if (recordIds.length) list.push(lootCheck(recordIds))
-      for (const recordId of recordIds) list.push(zoneDetail(recordId))
+    if (ui.section === 'Registros') {
+      const list = [{ key: 'records', method: 'getRecords', args: [], area: 'dungeons' }, ...controls]
+      if (ui.openRecordId !== null) list.push(zoneDetail(ui.openRecordId))
+      if (ui.isComparing) list.push(lootCheck(getSelectedRecordIds()))
       return list
     }
     if (ui.section !== 'Combate') return controls
@@ -358,7 +356,7 @@ export function createCombatDataController(
     bossDetailKey,
     zoneDetailKey,
     lootCheckKey,
-    getSelectedLootZones,
+    getSelectedRecordIds,
     setSection(section) {
       if (!SECTIONS.includes(section) || ui.section === section) return
       ui.section = section
@@ -386,18 +384,36 @@ export function createCombatDataController(
       return refresh()
     },
     // null cierra el detalle.
-    selectDungeon(dungeonId) {
-      if (ui.dungeonId === dungeonId) return
-      ui.dungeonId = dungeonId
+    openRecord(recordId) {
+      if (ui.openRecordId === recordId) return
+      ui.openRecordId = recordId
       onChange('selection')
       return refresh()
     },
-    // Añade o quita una zona de la comprobación del botín.
-    toggleLootZone(zoneId) {
-      const isSelected = getSelectedLootZones().includes(zoneId)
-      ui.lootZoneChoices = { ...ui.lootZoneChoices, [zoneId]: !isSelected }
+    setRecordTab(tab) {
+      if (!RECORD_TABS.includes(tab) || ui.recordTab === tab) return
+      ui.recordTab = tab
       onChange('selection')
+    },
+    // Añade o quita un registro de los que se van a comparar.
+    toggleRecord(recordId) {
+      const selectedIds = getSelectedRecordIds()
+      const position = selectedIds.indexOf(recordId)
+      if (position === -1) selectedIds.push(recordId)
+      else selectedIds.splice(position, 1)
+      ui.selectedRecordIds = selectedIds
+      onChange('selection')
+    },
+    openComparison() {
+      if (ui.isComparing || !getSelectedRecordIds().length) return
+      ui.isComparing = true
+      onChange('comparison')
       return refresh()
+    },
+    closeComparison() {
+      if (!ui.isComparing) return
+      ui.isComparing = false
+      onChange('comparison')
     },
     invalidate,
     dispose() {

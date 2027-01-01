@@ -183,7 +183,7 @@ export class LootController{
     }
 
     /**
-     * Da por comprobadas unas zonas, para no volver a proponerlas cuando se vacíe la pestaña
+     * Da por comprobadas unas zonas, para que no sigan pendientes cuando se vacíe la pestaña
      * @param records Las zonas cuyo botín estaba en el gremio
      */
     private markAsChecked(records:Array<ZoneRecord>):void{
@@ -191,7 +191,7 @@ export class LootController{
         for(const record of records){
             if(isLootChecked(record)) continue;
             this.zones.markAsChecked(record.id, checkedAt);
-            this.changes.registerSessionChange("loot");
+            this.changes.registerSessionChange("dungeons", "loot");
         }
     }
 
