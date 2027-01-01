@@ -6,7 +6,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 
 - **Ramas:** `main` es la versión 5.X.X y posteriores. `4.x` sale de `v4.2.0`, el último commit anterior al desarrollo con IA, y es
   independiente: **no llevar a ella código ni commits hechos con IA**. Ninguna de las dos se ha subido aún a GitHub.
-- **Licencia:** GPL-3.0-only desde la 5.0.1, la misma que `ao-network-revitalized`. La rama `4.x` conserva el texto MIT.
+- **Licencia:** GPL-3.0-only desde la 5.0.1, la misma que `ao-network-revitalized`. La rama `4.x` y las versiones anteriores siguen con MIT por decisión del usuario (2027-01-01): no cambiarla.
 - **Hechos: registro de mazmorras y control del botín** (pantallas Mazmorras y Botín). Diseño aprobado en
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
 - **Hechos: bosses automáticos, daño recibido, repaso de muertes, DPS de combate y rediseño del registro de combate.** El
@@ -29,7 +29,6 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 | Plata y botín por hora | `ao-network-revitalized` ya da nombre a esos eventos |
 | M1, fama en avalonianas | También afecta al registro de mazmorras. AlbionOnline-StatisticsAnalysis suma `satchelFame`, que aquí se ignora: es la causa probable. Abrir la aplicación con `ALBION_RECORD_FAME=1`, hacer una mazmorra y revisar `fama.jsonl`, en la carpeta de datos de la aplicación. Comparar `gainedFame`, `satchelFame` y `bonusFactor` con la variación de `totalFame` |
 | M8, tiempo medio entre pulls | Que el usuario defina la regla. Hoy sigue siendo la constante `PULL_SECONDS`, en `PullList` |
-| Licencia de `4.x` | Sigue siendo MIT, pero también usa `ao-network-revitalized` 4, que es GPL-3.0. Decidirlo antes de publicar otro binario 4.X.X |
 | Releases 4.X.X | Publicarlas en GitHub sin marcarlas como `latest`: el aviso de actualización de la 5 consulta `releases/latest` |
 | Versión | `package.json` dice 5.0.1, mayor que la última release publicada (4.2.0), así que el aviso de actualización ya no sale siempre. Queda publicarla |
 | `AGENTS.md` | No está en git |
