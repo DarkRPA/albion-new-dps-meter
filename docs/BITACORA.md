@@ -5,7 +5,7 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
 ## Estado actual (2027-01-01)
 
 - **Ramas:** `main` es la versión 5.X.X y posteriores. `4.x` sale de `v4.2.0`, el último commit anterior al desarrollo con IA, y es
-  independiente: **no llevar a ella código ni commits hechos con IA**. Ninguna de las dos se ha subido aún a GitHub.
+  independiente: **no llevar a ella código ni commits hechos con IA**. Ambas están en GitHub desde el 2027-01-01.
 - **Licencia:** GPL-3.0-only desde la 5.0.1, la misma que `ao-network-revitalized`. La rama `4.x` y las versiones anteriores siguen con MIT por decisión del usuario (2027-01-01): no cambiarla.
 - **Hechos: registro de mazmorras y control del botín** (pantallas Mazmorras y Botín). Diseño aprobado en
   `docs/superpowers/specs/2027-01-01-registro-mazmorras-design.md`.
