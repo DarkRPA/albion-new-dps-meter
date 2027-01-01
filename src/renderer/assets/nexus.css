@@ -1211,9 +1211,14 @@ body {
 #albion-nexus .record-title input { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--gold); cursor: pointer; }
 #albion-nexus .comparison-title { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 #albion-nexus .check-group { margin-top: 20px; --status: var(--muted); }
-#albion-nexus .check-group.missing { --status: var(--red); }
-#albion-nexus .check-group.present { --status: var(--green); }
+#albion-nexus .check-group.missing,
+#albion-nexus .looter-group .missing { --status: var(--red); }
+#albion-nexus .check-group.present,
+#albion-nexus .looter-group .present { --status: var(--green); }
 #albion-nexus .check-group h3 { margin: 0; color: var(--status); font-size: 14px; font-weight: 600; }
+#albion-nexus .looter-groups { display: flex; flex-wrap: wrap; column-gap: 32px; }
+#albion-nexus .looter-group { max-width: 100%; }
+#albion-nexus .check-group.looter-group h3 { color: var(--ink); }
 #albion-nexus .check-group .muted { font-weight: 400; }
 #albion-nexus .check-group .item-slot { width: 64px; height: 64px; border-color: var(--status); }
 #albion-nexus .check-group .item-slot:hover { border-color: var(--gold); }

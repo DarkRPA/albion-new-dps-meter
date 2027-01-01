@@ -46,7 +46,32 @@ describe('Pantalla de comparación', function () {
     expect(html).toContain('<b class="item-quantity" aria-hidden="true">2986</b>')
     expect(html).toContain(`data-tooltip="${description}"`)
     expect(html).toContain(`aria-label="${description}"`)
-    expect(html.split('Runa')).toHaveLength(3)
+    expect(html.split(`data-tooltip="${description}"`)).toHaveLength(2)
+  })
+
+  it('separa por jugador lo que ha recogido cada uno, sin quitarlo de los totales', function () {
+    const sources = [
+      { recordId: 'b', chestNumber: 2, rarity: 'rare' },
+      { recordId: 'b', playerName: 'Ana', quantity: 1 },
+      { recordId: 'b', playerName: 'Pepe', quantity: 74 },
+      { recordId: 'a', playerName: 'Pepe', quantity: 6 }
+    ]
+    const bag = { ...RUNE, name: 'Bolsa', status: 'present', sources: [{ recordId: 'b', playerName: 'Pepe', quantity: 2 }] }
+    const items = [{ ...RUNE, sources }, bag]
+    const html: string = comparisonHtml([ZONE, ROAD], ['a', 'b'], { ...CHECK, items, missingItems: 1 })
+    expect(html).toContain('Pepe <span class="muted">· 2 tipos del suelo</span>')
+    expect(html).toContain('Ana <span class="muted">· 1 tipo del suelo</span>')
+    expect(html.indexOf('Pepe <span')).toBeLessThan(html.indexOf('Ana <span'))
+    expect(html.indexOf('Ana <span')).toBeLessThan(html.indexOf('✗ Falta'))
+    expect(html).toContain('<li class="item-slot missing" data-tooltip="Runa (T5)\nPepe recogió 80 del suelo\n')
+    expect(html).toContain('<b class="item-quantity" aria-hidden="true">80</b>')
+    expect(html).toContain('<b class="item-quantity" aria-hidden="true">2986</b>')
+  })
+
+  it('no muestra secciones de jugadores si nadie ha recogido nada', function () {
+    const chestItem = { ...RUNE, sources: [{ recordId: 'b', chestNumber: 2, rarity: 'rare' }] }
+    const html: string = comparisonHtml([ROAD], ['b'], { ...CHECK, items: [chestItem], missingItems: 1 })
+    expect(html).not.toContain('looter-group')
   })
 
   it('agrupa por estado y no muestra los grupos vacíos', function () {

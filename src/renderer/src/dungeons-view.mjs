@@ -282,9 +282,10 @@ function itemGrid(items) {
 }
 
 // Como en el juego: el icono con la cantidad en la esquina. El nombre aparece al pasar el ratón.
-export function itemSlot(item, quantityText, description) {
+// className permite distinguir su estado.
+export function itemSlot(item, quantityText, description, className = '') {
   const safeDescription = esc(description)
-  return `<li class="item-slot" data-tooltip="${safeDescription}"><span role="img" aria-label="${safeDescription}">${itemImage(item)}</span><b class="item-quantity" aria-hidden="true">${esc(quantityText)}</b></li>`
+  return `<li class="${`item-slot ${className}`.trim()}" data-tooltip="${safeDescription}"><span role="img" aria-label="${safeDescription}">${itemImage(item)}</span><b class="item-quantity" aria-hidden="true">${esc(quantityText)}</b></li>`
 }
 
 export function unidentifiedItems(count) {

@@ -132,6 +132,8 @@ Documento de traspaso: resume qué se ha hecho y por dónde continuar.
   se ve que todo está y no sobra nada, o cuando lo decide el usuario.
 - La comparación es una pantalla, no un modal, y cada objeto es solo icono y cantidad (decisión del usuario, tras verla con 282 tipos). En
   «Falta», el número y el orden son los de lo que falta, no los de lo que salió. El resto está en el texto de ayuda.
+  Encima, una sección por jugador con lo que recogió del suelo. Se repite en los totales a propósito: si el objeto salió también en
+  cofres, no se sabe de quién es lo que falta. No se separa lo barato que se tira al llenarse el inventario (decisión del usuario).
 - Lo recogido del suelo se guarda de todos los jugadores y siempre cuenta al comparar (decisión del usuario), pero solo se exige lo de la
   party y el jugador local. Albion no indica su calidad: acepta cualquiera que no haga falta para los cofres. Tampoco su valor.
 - Cada viaje a un mapa abierto es un registro distinto: sus ID's de cofre pueden repetirse. Durante 30 min, el mismo ID es el mismo cofre.

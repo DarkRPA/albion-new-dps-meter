@@ -13,7 +13,43 @@ export function comparisonHtml(records, selectedIds, check) {
     if (selectedIds.includes(record.id)) selectedRecords.push(record)
     else if (record.isAwaitingCheck) forgottenRecords++
   }
-  return guildTabNotice(check, selectedRecords, forgottenRecords) + itemGroups(check.items, selectedRecords)
+  return guildTabNotice(check, selectedRecords, forgottenRecords) + looterGroups(check.items, selectedRecords) + itemGroups(check.items, selectedRecords)
+}
+
+// Lo que ha recogido cada uno del suelo, primero quien más tipos lleva. También cuenta en los grupos por estado: si un objeto
+// salió además en un cofre y faltan algunos, no se puede saber de quién eran.
+function looterGroups(items, selectedRecords) {
+  const looters = [...collectLooters(items)].sort(compareLooters)
+  let groups = ''
+  for (const [playerName, pickups] of looters) groups += looterGroup(playerName, pickups, selectedRecords)
+  return groups ? `<div class="looter-groups">${groups}</div>` : ''
+}
+
+// Por cada jugador, los objetos que ha recogido y cuántos de cada uno.
+function collectLooters(items) {
+  const looters = new Map()
+  for (const item of items) {
+    for (const { playerName, quantity } of item.sources) {
+      if (!playerName) continue
+      if (!looters.has(playerName)) looters.set(playerName, new Map())
+      const pickups = looters.get(playerName)
+      pickups.set(item, (pickups.get(item) ?? 0) + quantity)
+    }
+  }
+  return looters
+}
+
+function compareLooters([firstName, firstPickups], [secondName, secondPickups]) {
+  return secondPickups.size - firstPickups.size || firstName.localeCompare(secondName)
+}
+
+function looterGroup(playerName, pickups, selectedRecords) {
+  let slots = ''
+  for (const [item, quantity] of pickups) {
+    const pickupText = `${playerName} recogió ${exact(quantity)} del suelo`
+    slots += itemSlot(item, exact(quantity), describeItem(item, selectedRecords, pickupText), item.status)
+  }
+  return `<section class="check-group looter-group"><h3>${esc(playerName)} <span class="muted">· ${exact(pickups.size)} ${pickups.size === 1 ? 'tipo' : 'tipos'} del suelo</span></h3><ul class="item-grid">${slots}</ul></section>`
 }
 
 // Si ya se sabe qué ha pasado con lo que falta, evita que el registro siga pendiente.
@@ -50,9 +86,11 @@ function shownQuantity({ status, quantity, foundQuantity }) {
   return status === 'missing' ? quantity - foundQuantity : quantity
 }
 
-// Texto de ayuda de un objeto, con un dato por línea.
-function describeItem(item, selectedRecords) {
-  const lines = [itemLabel(item), describeQuantity(item)]
+// Texto de ayuda de un objeto, con un dato por línea. pickupText es lo que ha recogido un jugador, en su sección.
+function describeItem(item, selectedRecords, pickupText) {
+  const lines = [itemLabel(item)]
+  if (pickupText) lines.push(pickupText)
+  lines.push(describeQuantity(item))
   if (item.estimatedValue) {
     const valueLabel = item.status === 'missing' ? 'Valor de lo que falta' : 'Valor'
     lines.push(`${valueLabel}: ${fmt(item.estimatedValue * shownQuantity(item))}`)
